@@ -1,0 +1,432 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="color-scheme" content="light dark" />
+    <title>DevTools Hub</title>
+    <link rel="icon" href="icons/icon-32.png" />
+    <link rel="stylesheet" href="app.css" />
+    <script type="module" src="app.js"></script>
+  </head>
+  <body>
+    <header>
+      <img src="icons/icon-32.png" alt="" width="24" height="24" />
+      <h1>DevTools Hub</h1>
+      <select id="tool-menu" aria-label="Tool"></select>
+      <span class="spacer"></span>
+      <button id="move"></button>
+    </header>
+    <div id="moved" role="status" hidden>
+      <p>DevTools Hub is now open in a tab.</p>
+      <button id="close-panel">Close sidebar</button>
+    </div>
+    <nav aria-label="Tools"></nav>
+
+    <main id="formatter" class="split">
+      <div class="toolbar">
+        <button id="open-file">Open file…</button>
+        <input id="file" type="file" hidden />
+        <button id="clear">Clear</button>
+        <span class="spacer"></span>
+        <input id="find" type="search" placeholder="Find in both sides" aria-label="Find in both sides" spellcheck="false" />
+        <span id="find-count" class="muted" role="status"></span>
+        <button id="find-previous" aria-label="Previous match" title="Previous match (⇧↩)">↑</button>
+        <button id="find-next" aria-label="Next match" title="Next match (↩)">↓</button>
+      </div>
+      <section aria-label="Source">
+        <div class="heading">
+          <h2>Source</h2>
+          <span id="language" class="tag-label"></span>
+          <span id="read-only" class="muted" hidden>Too large to edit here</span>
+        </div>
+        <div class="pane">
+          <textarea id="source" placeholder="Paste JSON or XML, or drop a file here" aria-label="Source" spellcheck="false" autocomplete="off"></textarea>
+          <div id="source-rows" tabindex="0" hidden></div>
+        </div>
+      </section>
+      <section aria-label="Result">
+        <div class="heading">
+          <h2>Result</h2>
+          <div class="segments" role="group" aria-label="View">
+            <button id="view-tree">Tree</button>
+            <button id="view-text">Text</button>
+          </div>
+          <span class="spacer"></span>
+          <select id="indent" aria-label="Spacing">
+            <option value="2">2 spaces</option>
+            <option value="4">4 spaces</option>
+            <option value="tab">Tabs</option>
+            <option value="minify">Minified</option>
+          </select>
+          <button id="copy-result">Copy</button>
+          <button id="save-result">Save…</button>
+        </div>
+        <div class="pane">
+          <p id="empty" class="muted">The formatted result appears here.</p>
+          <button id="format-error" class="error" title="Show where" hidden></button>
+          <div id="result-rows" tabindex="0" hidden></div>
+          <div id="tree-rows" tabindex="0" role="tree" aria-label="JSON tree" hidden></div>
+          <div id="tree-bar" hidden>
+            <code id="tree-path"></code>
+            <button id="copy-path">Copy path</button>
+            <button id="copy-value">Copy value</button>
+          </div>
+          <div id="loading" role="status" hidden><span class="spinner"></span><span id="loading-text"></span></div>
+        </div>
+      </section>
+    </main>
+
+    <main id="jwt" class="column" hidden>
+      <div class="toolbar">
+        <div class="segments" role="radiogroup" aria-label="What to do">
+          <label><input id="jwt-decode" name="jwt-mode" type="radio" checked />Decode</label>
+          <label><input id="jwt-create" name="jwt-mode" type="radio" />Create</label>
+        </div>
+      </div>
+      <div id="jwt-decode-pane">
+        <div class="heading"><h2>Token</h2></div>
+        <textarea id="jwt-source" rows="5" placeholder="Paste a JWT here" aria-label="Token" spellcheck="false" autocomplete="off"></textarea>
+        <p id="jwt-error" class="error" hidden></p>
+        <div id="jwt-result" hidden>
+          <div class="facts">
+            <span id="jwt-status" class="badge"></span>
+            <span>Algorithm: <code id="jwt-algorithm"></code></span>
+                    </div>
+          <dl id="jwt-dates"></dl>
+          <div class="heading"><h2>Payload</h2><span class="spacer"></span><button id="copy-jwt-payload">Copy</button></div>
+          <pre id="jwt-payload"></pre>
+          <div class="heading"><h2>Header</h2><span class="spacer"></span><button id="copy-jwt-header">Copy</button></div>
+          <pre id="jwt-header"></pre>
+          <div class="heading">
+            <h2>Check signature</h2>
+            <span class="spacer"></span>
+            <label id="jwt-key-base64-label"><input id="jwt-key-base64" type="checkbox" /> Secret is Base64</label>
+          </div>
+          <textarea id="jwt-key" rows="3" aria-label="Key for checking the signature" spellcheck="false" autocomplete="off"></textarea>
+          <p id="jwt-signature" role="status"></p>
+        </div>
+      </div>
+      <div id="jwt-create-pane" hidden>
+        <div class="fields">
+          <label>Algorithm <select id="sign-algorithm"></select></label>
+          <label>Key ID <input id="sign-key-id" type="text" placeholder="Optional" autocomplete="off" spellcheck="false" /></label>
+        </div>
+        <div class="heading"><h2>Payload</h2></div>
+        <textarea id="sign-payload" rows="8" aria-label="Payload" spellcheck="false" autocomplete="off"></textarea>
+        <div class="heading">
+          <h2 id="sign-key-title"></h2>
+          <span class="spacer"></span>
+          <label id="sign-key-base64-label"><input id="sign-key-base64" type="checkbox" /> Secret is Base64</label>
+        </div>
+        <textarea id="sign-key" rows="3" aria-labelledby="sign-key-title" spellcheck="false" autocomplete="off"></textarea>
+        <p id="sign-error" class="error" role="status" hidden></p>
+        <div class="heading"><h2>Signed token</h2><span class="spacer"></span><button id="copy-signed">Copy</button></div>
+        <textarea id="signed" rows="5" aria-label="Signed token" readonly></textarea>
+      </div>
+    </main>
+
+    <main id="base64" class="split" hidden>
+      <div class="toolbar">
+        <div class="segments" role="group" aria-label="Direction">
+          <button id="base64-decode">Decode</button>
+          <button id="base64-encode">Encode</button>
+        </div>
+        <label id="url-safe-label"><input id="url-safe" type="checkbox" /> Safe for URLs</label>
+      </div>
+      <section>
+        <div class="heading"><h2 id="base64-source-title"></h2></div>
+        <div class="pane"><textarea id="base64-source" aria-labelledby="base64-source-title" spellcheck="false" autocomplete="off"></textarea></div>
+      </section>
+      <section>
+        <div class="heading">
+          <h2 id="base64-result-title"></h2>
+          <span class="spacer"></span>
+          <button id="copy-base64">Copy</button>
+          <button id="save-base64">Save…</button>
+        </div>
+        <div class="pane">
+          <p id="base64-error" class="error" hidden></p>
+          <p id="base64-note" class="note" hidden></p>
+          <textarea id="base64-result" aria-labelledby="base64-result-title" readonly></textarea>
+        </div>
+      </section>
+    </main>
+
+    <main id="uuid" class="stack" hidden>
+      <div class="toolbar">
+        <label>Version
+          <select id="uuid-version">
+            <option value="4">v4 (random)</option>
+            <option value="7">v7 (time-ordered)</option>
+          </select>
+        </label>
+        <label>How many <input id="uuid-count" type="number" min="1" max="1000" value="1" /></label>
+        <label><input id="uuid-uppercase" type="checkbox" /> Uppercase</label>
+        <label><input id="uuid-hyphens" type="checkbox" checked /> Hyphens</label>
+      </div>
+      <section>
+        <div class="heading"><h2>UUIDs</h2><span class="spacer"></span><button id="uuid-generate">Generate</button><button id="copy-uuid">Copy</button></div>
+        <div class="pane"><textarea id="uuid-result" aria-label="UUIDs" readonly></textarea></div>
+      </section>
+    </main>
+
+    <main id="password" class="column" hidden>
+      <div class="heading"><h2>Password</h2><span class="spacer"></span><button id="password-generate">Generate</button><button id="copy-password">Copy</button></div>
+      <textarea id="password-result" class="large" rows="3" aria-label="Password" readonly></textarea>
+      <p id="password-strength" role="status"></p>
+      <div class="heading"><h2>Options</h2></div>
+      <div class="options">
+        <label class="wide">Length <input id="password-length" type="range" min="4" max="128" value="20" /> <output id="password-length-shown"></output></label>
+        <label><input id="password-lowercase" type="checkbox" checked /> Lowercase letters</label>
+        <label><input id="password-uppercase" type="checkbox" checked /> Uppercase letters</label>
+        <label><input id="password-digits" type="checkbox" checked /> Numbers</label>
+        <label><input id="password-symbols" type="checkbox" checked /> Symbols</label>
+        <label><input id="password-lookalikes" type="checkbox" /> Avoid lookalikes, such as O and 0</label>
+      </div>
+    </main>
+
+    <main id="diff" class="stack pair" hidden>
+      <div class="toolbar">
+        <div class="segments" role="radiogroup" aria-label="Layout">
+          <label><input id="diff-inline" name="diff-layout" type="radio" checked />Inline</label>
+          <label><input id="diff-side" name="diff-layout" type="radio" />Side by side</label>
+        </div>
+        <label><input id="diff-only-changes" type="checkbox" /> Only changes</label>
+        <label><input id="diff-spaces" type="checkbox" /> Ignore spaces</label>
+        <label><input id="diff-case" type="checkbox" /> Ignore case</label>
+        <span class="spacer"></span>
+        <button id="diff-swap">Swap</button>
+      </div>
+      <section>
+        <div class="heading"><h2 id="diff-left-title">Original</h2></div>
+        <div class="pane"><textarea id="diff-left" aria-labelledby="diff-left-title" placeholder="Paste text or drop a file" spellcheck="false" autocomplete="off"></textarea></div>
+      </section>
+      <section>
+        <div class="heading"><h2 id="diff-right-title">Changed</h2></div>
+        <div class="pane"><textarea id="diff-right" aria-labelledby="diff-right-title" placeholder="Paste text or drop a file" spellcheck="false" autocomplete="off"></textarea></div>
+      </section>
+      <section class="full">
+        <div class="heading"><h2>Differences</h2><span id="diff-removed" class="bad"></span><span id="diff-added" class="good"></span></div>
+        <div class="pane scroll" tabindex="0" role="group" aria-label="Differences">
+          <p id="diff-note" class="note" role="status"></p>
+          <div id="diff-rows"></div>
+          <button id="diff-more" hidden></button>
+        </div>
+      </section>
+    </main>
+
+    <main id="timestamp" class="column" hidden>
+      <div class="heading"><h2 id="timestamp-title">Time</h2><span class="spacer"></span><button id="timestamp-now">Now</button></div>
+      <input id="timestamp-source" class="code" type="text" aria-labelledby="timestamp-title" placeholder="1700000000 or 2025-01-31T09:30:00Z" spellcheck="false" autocomplete="off" />
+      <p id="timestamp-error" class="error" role="status" hidden></p>
+      <p id="timestamp-unit" class="muted"></p>
+      <div class="fields">
+        <label>Show in <select id="timestamp-zone"></select></label>
+        <div id="timestamp-move" class="buttons" role="group" aria-label="Move the time">
+          <button data-seconds="-86400">−1 day</button>
+          <button data-seconds="-3600">−1 hour</button>
+          <button data-seconds="3600">+1 hour</button>
+          <button data-seconds="86400">+1 day</button>
+        </div>
+      </div>
+      <dl id="timestamp-rows" class="results"></dl>
+    </main>
+
+    <main id="regex" class="stack pair" hidden>
+      <div class="toolbar">
+        <input id="regex-pattern" class="code" type="text" aria-label="Pattern" placeholder="Regular expression" spellcheck="false" autocomplete="off" />
+        <label title="Ignore case"><input id="regex-i" type="checkbox" /> <code>i</code></label>
+        <label title="^ and $ match at each line"><input id="regex-m" type="checkbox" /> <code>m</code></label>
+        <label title=". matches line breaks too"><input id="regex-s" type="checkbox" /> <code>s</code></label>
+        <label title="Full Unicode, such as \p{L} for any letter"><input id="regex-u" type="checkbox" /> <code>u</code></label>
+        <p id="regex-error" class="error" role="status" hidden></p>
+      </div>
+      <section class="full">
+        <div class="heading"><h2>Test text</h2><span id="regex-count" class="muted" role="status"></span></div>
+        <div class="pane"><pre id="regex-marks" aria-hidden="true"></pre><textarea id="regex-text" aria-label="Test text" spellcheck="false" autocomplete="off"></textarea></div>
+      </section>
+      <section>
+        <div class="heading"><h2>Matches</h2></div>
+        <div class="pane scroll" tabindex="0" role="group" aria-label="Matches"><ol id="regex-matches"></ol></div>
+      </section>
+      <section>
+        <div class="heading">
+          <label><input id="regex-replaces" type="checkbox" /> Replace with</label>
+          <input id="regex-replacement" class="code" type="text" aria-label="Replacement" placeholder="$1, $&amp; or $&lt;name&gt;" spellcheck="false" autocomplete="off" />
+          <button id="copy-regex">Copy</button>
+        </div>
+        <div class="pane"><textarea id="regex-result" aria-label="Replaced text" readonly></textarea></div>
+      </section>
+    </main>
+
+    <main id="hash" class="column" hidden>
+      <div class="heading">
+        <h2 id="hash-title">Text</h2>
+        <span class="spacer"></span>
+        <button id="hash-open">Open file…</button>
+        <button id="hash-use-text" hidden>Use text instead</button>
+        <input id="hash-file" type="file" hidden />
+      </div>
+      <p id="hash-file-name" class="box" hidden></p>
+      <textarea id="hash-source" rows="4" aria-labelledby="hash-title" placeholder="Type or paste text, or drop a file here" spellcheck="false" autocomplete="off"></textarea>
+      <div class="fields">
+        <label><input id="hash-uses-key" type="checkbox" /> HMAC with a secret key</label>
+        <input id="hash-key" type="password" aria-label="Secret key" placeholder="Secret key" autocomplete="off" hidden />
+        <label><input id="hash-uppercase" type="checkbox" /> Uppercase</label>
+      </div>
+      <p id="hash-error" class="error" role="status" hidden></p>
+      <dl id="hash-rows" class="results"></dl>
+      <p class="muted">MD5 and SHA-1 can be forged. Use SHA-256 or better to check that a file wasn’t tampered with.</p>
+      <div class="heading"><h2 id="hash-expected-title">Expected checksum</h2></div>
+      <textarea id="hash-expected" rows="2" aria-labelledby="hash-expected-title" placeholder="Paste a checksum or the contents of a .sha256 file" spellcheck="false" autocomplete="off"></textarea>
+      <p id="hash-match" role="status"></p>
+    </main>
+
+    <main id="url" class="column" hidden>
+      <div class="toolbar">
+        <div class="segments" role="radiogroup" aria-label="Direction">
+          <label><input id="url-decode" name="url-direction" type="radio" checked />Decode</label>
+          <label><input id="url-encode" name="url-direction" type="radio" />Encode</label>
+        </div>
+        <select id="url-mode" aria-label="Style">
+          <option value="component">One value</option>
+          <option value="whole">Whole URL</option>
+          <option value="form">Form (spaces are +)</option>
+        </select>
+        <span class="spacer"></span>
+        <button id="url-swap">Swap</button>
+      </div>
+      <div class="heading"><h2 id="url-title">Input</h2></div>
+      <textarea id="url-source" rows="5" aria-labelledby="url-title" placeholder="Paste a URL or text here" spellcheck="false" autocomplete="off"></textarea>
+      <p id="url-error" class="error" role="status" hidden></p>
+      <div class="heading"><h2>Result</h2><span class="spacer"></span><button id="copy-url">Copy</button></div>
+      <textarea id="url-result" rows="5" aria-label="Result" readonly></textarea>
+      <div id="url-parts" hidden>
+        <div class="heading"><h2>Parts</h2></div>
+        <dl id="url-part-rows" class="results"></dl>
+        <div id="url-query">
+          <div class="heading"><h2>Query</h2></div>
+          <dl id="url-query-rows" class="results"></dl>
+        </div>
+      </div>
+    </main>
+
+    <main id="cron" class="column" hidden>
+      <div class="heading">
+        <h2 id="cron-title">Schedule</h2>
+        <span class="spacer"></span>
+        <select id="cron-examples" aria-label="Examples"><option value="">Examples</option></select>
+      </div>
+      <input id="cron-source" class="code" type="text" aria-labelledby="cron-title" placeholder="minute hour day month weekday" spellcheck="false" autocomplete="off" />
+      <p class="muted">minute, hour, day of month, month, day of week</p>
+      <p id="cron-error" class="error" role="status" hidden></p>
+      <div id="cron-result">
+        <p id="cron-words" class="large" role="status"></p>
+        <div class="heading"><h2>Next runs</h2><span id="cron-zone" class="muted"></span></div>
+        <dl id="cron-rows" class="results"></dl>
+        <p id="cron-never">This schedule never runs, such as on February 30.</p>
+      </div>
+      <div class="heading"><h2>Syntax</h2></div>
+      <dl class="results">
+        <dt><code>*</code></dt><dd>Any</dd>
+        <dt><code>1,15</code></dt><dd>A list</dd>
+        <dt><code>1-5</code></dt><dd>A range</dd>
+        <dt><code>*/10</code></dt><dd>Every 10th</dd>
+      </dl>
+      <p class="muted">Names work for months (JAN–DEC) and days (SUN–SAT), and Sunday is 0 or 7. When both day fields are set, either one matching runs it. @hourly, @daily, @weekly, @monthly and @yearly also work.</p>
+    </main>
+
+    <main id="color" class="column" hidden>
+      <div class="heading"><h2 id="color-title">Color</h2></div>
+      <div class="fields">
+        <input id="color-picker" type="color" aria-label="Choose a color" />
+        <input id="color-source" class="code" type="text" value="#4F46E5" aria-labelledby="color-title" placeholder="#FF8800, rgb(255 136 0) or hsl(32 100% 50%)" spellcheck="false" autocomplete="off" />
+        <button id="color-pick">Pick from screen</button>
+      </div>
+      <p id="color-error" class="error" role="status" hidden>Use HEX (#RGB or #RRGGBB), rgb() or hsl().</p>
+      <dl id="color-rows" class="results"></dl>
+      <div class="heading"><h2>Contrast</h2></div>
+      <div class="fields">
+        <label>Background <input id="color-background" class="code" type="text" value="#FFFFFF" spellcheck="false" autocomplete="off" /></label>
+        <button id="color-swap">Swap</button>
+      </div>
+      <p id="color-background-error" class="error" role="status" hidden>Enter a background color to check contrast.</p>
+      <div id="color-contrast">
+        <div id="color-sample"><strong>Sample text</strong><span>Body text at normal size</span></div>
+        <p><strong id="color-ratio"></strong> contrast ratio</p>
+        <table>
+          <thead><tr><td></td><th scope="col">AA</th><th scope="col">AAA</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">Normal text</th><td data-needs="4.5"></td><td data-needs="7"></td></tr>
+            <tr><th scope="row">Large text (24 px, or 19 px bold)</th><td data-needs="3"></td><td data-needs="4.5"></td></tr>
+          </tbody>
+        </table>
+      </div>
+    </main>
+
+    <main id="text" class="split" hidden>
+      <div class="toolbar">
+        <select id="text-action" aria-label="Action">
+          <option value="removeDuplicates">Remove duplicates</option>
+          <option value="sort">Sort</option>
+          <option value="reverse">Reverse</option>
+          <option value="removeEmpty">Remove empty</option>
+          <option value="trim">Trim spaces</option>
+          <option value="shuffle">Shuffle</option>
+          <option value="changeCase">Change case</option>
+        </select>
+        <select id="text-order" aria-label="Order">
+          <option value="up">A to Z</option>
+          <option value="down">Z to A</option>
+        </select>
+        <select id="text-case" aria-label="Case"></select>
+        <label id="text-sort-case-label"><input id="text-sort-case" type="checkbox" checked /> Ignore case</label>
+        <label id="text-dedupe-case-label"><input id="text-dedupe-case" type="checkbox" /> Ignore case</label>
+        <button id="text-again">Shuffle again</button>
+        <span class="spacer"></span>
+        <label title="Auto uses lines when there are several. One line is split by commas, semicolons, tabs or |, or else by spaces.">Split by
+          <select id="text-split">
+            <option value="auto">Auto</option>
+            <option value="lines">Lines</option>
+            <option value="commas">Commas</option>
+            <option value="semicolons">Semicolons</option>
+            <option value="tabs">Tabs</option>
+            <option value="pipes">Pipes ( | )</option>
+            <option value="spaces">Spaces</option>
+          </select>
+        </label>
+      </div>
+      <section>
+        <div class="heading"><h2 id="text-title">Input</h2></div>
+        <div class="pane"><textarea id="text-source" aria-labelledby="text-title" placeholder="Paste lines or a list, such as b, a, c" spellcheck="false" autocomplete="off"></textarea></div>
+        <p id="text-stats" class="muted footer"></p>
+      </section>
+      <section>
+        <div class="heading"><h2>Result</h2><span class="spacer"></span><button id="text-use">Use as input</button><button id="copy-text">Copy</button></div>
+        <div class="pane"><p id="text-error" class="error" role="status" hidden></p><textarea id="text-result" aria-label="Result" readonly></textarea></div>
+        <p id="text-summary" class="footer" role="status"></p>
+      </section>
+    </main>
+
+    <main id="qr" class="column" hidden>
+      <div class="heading"><h2 id="qr-title">Text or URL</h2></div>
+      <textarea id="qr-source" rows="3" aria-labelledby="qr-title" placeholder="https://example.com" spellcheck="false" autocomplete="off"></textarea>
+      <p id="qr-local" class="muted" hidden>Your phone can’t open localhost. Use this computer’s network address instead, such as 192.168.1.5.</p>
+      <p id="qr-error" class="error" role="status" hidden></p>
+      <div class="fields">
+        <label>Error correction
+          <select id="qr-correction">
+            <option value="L">Low (7%)</option>
+            <option value="M" selected>Medium (15%)</option>
+            <option value="Q">Quartile (25%)</option>
+            <option value="H">High (30%)</option>
+          </select>
+        </label>
+        <span class="spacer"></span>
+        <button id="copy-qr">Copy image</button>
+        <button id="save-qr">Save…</button>
+      </div>
+      <canvas id="qr-code" role="img" aria-label="QR code" hidden></canvas>
+    </main>
+  </body>
+</html>

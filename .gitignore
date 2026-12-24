@@ -1,8 +1,25 @@
+# macOS and editors
 .DS_Store
-.build/
-build/
-DerivedData/
 xcuserdata/
 *.xcuserstate
-Config/Local.xcconfig
+
+# Dependencies
 node_modules/
+
+# Build output
+.build/
+build/
+dist/
+DerivedData/
+*.dmg
+*.tsbuildinfo
+
+# Logs
+*.log
+
+# Settings and secrets for this computer only
+.env
+.env.*
+!.env.example
+*.p12
+apps/mac/Config/Local.xcconfig

@@ -1,0 +1,41 @@
+# When you publish an extension release on GitHub, sends its Chrome zip to the Chrome Web Store.
+# It's skipped until the CHROME_EXTENSION_ID variable is set.
+name: Publish to the Chrome Web Store
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+concurrency: publish-chrome-web-store
+
+jobs:
+  publish:
+    if: startsWith(github.event.release.tag_name, 'extension-v') && vars.CHROME_EXTENSION_ID != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      TAG: ${{ github.event.release.tag_name }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Download the zip from the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download "$TAG" --dir "$RUNNER_TEMP/release" --pattern "DevToolsHub-Chrome-*.zip*"
+          cd "$RUNNER_TEMP/release" && shasum -a 256 -c ./*.sha256
+
+      - name: Send it to the store
+        env:
+          CHROME_SERVICE_ACCOUNT: ${{ secrets.CHROME_SERVICE_ACCOUNT }}
+          CHROME_PUBLISHER_ID: ${{ vars.CHROME_PUBLISHER_ID }}
+          CHROME_EXTENSION_ID: ${{ vars.CHROME_EXTENSION_ID }}
+        run: node apps/browser-extension/scripts/publish-chrome.mjs "$RUNNER_TEMP"/release/DevToolsHub-Chrome-*.zip

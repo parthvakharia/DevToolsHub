@@ -1,0 +1,16 @@
+name: Mac app
+on:
+  push:
+    branches: [main]
+    paths: [apps/mac/**, .github/workflows/mac.yml]
+  pull_request:
+    paths: [apps/mac/**, .github/workflows/mac.yml]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test
+        run: swift test --package-path apps/mac/Packages/DevToolsHubKit

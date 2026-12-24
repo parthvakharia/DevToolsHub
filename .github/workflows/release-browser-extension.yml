@@ -1,0 +1,58 @@
+# Push a tag such as extension-v0.1.0 to build the browser extension and create a draft release.
+# Nobody else can see the draft until you publish it on GitHub.
+name: Release browser extension
+on:
+  push:
+    tags: ["extension-v[0-9]+.[0-9]+.[0-9]+"]
+
+permissions:
+  contents: write
+
+concurrency: release-browser-extension
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30 # Mozilla can take a while to sign.
+    defaults:
+      run:
+        working-directory: apps/browser-extension
+    env:
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0 # The release notes need the full history.
+          persist-credentials: false
+
+      - name: Check the tag is on main
+        run: git merge-base --is-ancestor "$GITHUB_SHA" origin/main
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - run: npm ci
+      - run: npm test
+
+      - name: Build
+        run: scripts/build-release.sh "${TAG#extension-v}"
+
+      - name: Have Mozilla sign the Firefox version
+        env:
+          WEB_EXT_API_KEY: ${{ secrets.AMO_JWT_ISSUER }}
+          WEB_EXT_API_SECRET: ${{ secrets.AMO_JWT_SECRET }}
+        run: scripts/sign-firefox.sh "${TAG#extension-v}"
+
+      # A pre-release can't become the repository's latest release. The Mac app's update check and
+      # the website's download button use that one, so it must stay a Mac release.
+      - name: Create the draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          node scripts/release-notes.mjs "$TAG" > "$RUNNER_TEMP/notes.md"
+          # The website's download link searches for titles with "DevTools Hub for Chrome".
+          gh release create "$TAG" --draft --prerelease --verify-tag \
+            --title "DevTools Hub for Chrome, Edge and Firefox ${TAG#extension-v}" \
+            --notes-file "$RUNNER_TEMP/notes.md" \
+            build/release/DevToolsHub-*

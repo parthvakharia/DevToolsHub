@@ -15,6 +15,9 @@ jobs:
     runs-on: macos-26
     timeout-minutes: 45
     environment: release # Holds the signing certificate.
+    defaults:
+      run:
+        working-directory: apps/mac
     env:
       TAG: ${{ github.ref_name }}
     steps:
