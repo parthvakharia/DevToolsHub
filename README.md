@@ -14,10 +14,21 @@ A free, open-source menu bar app for macOS that brings everyday developer utilit
 - **JWT:** decode, check signatures and create tokens with HS, RS, PS and ES algorithms
 - **Formatter:** format JSON, HTML, CSS, XML, YAML and TOML; minify the first four; convert YAML and TOML to JSON. Browse JSON as a tree, even files of 100 MB, and search the input and result together
 - **Diff:** compare text side by side or inline, with changed words highlighted, up to 10 MB on each side
+- **Timestamp:** convert Unix time in seconds, milliseconds, microseconds or nanoseconds, ISO 8601 and RFC 2822 dates, shown in any time zone with the relative time, such as "in 3 hours"
+- **Regex tester:** see matches and groups, named ones included, as you type, and preview a replace. Patterns that would run for ages stop after 3 seconds
+- **Hash:** MD5, SHA-1, SHA-256, SHA-384 and SHA-512, and HMAC, for text and files of any size. Paste a checksum or open a `.sha256` file to check a download
+- **URL:** encode and decode as one value, a whole URL or a form, and see a URL's parts and query parameters
+- **Cron:** a schedule explained in words, with its next 10 runs in your time zone
+- **Color:** convert HEX, RGB and HSL, check WCAG contrast, and pick any color on screen with the macOS magnifier, which needs no permission
+- **Text:** change case (camelCase, snake_case, kebab-case and more), sort, reverse and dedupe lines, and count characters, words, lines and bytes
+- **QR code:** made on your Mac, without the internet. A localhost URL is changed to your Mac's network address, so your phone can open your dev server
 - **Clipboard history:** off until you turn it on. Press ⌥⌘V in any app to search and paste text, links, images and files
 - **Window switcher:** off until you turn it on. Hold ⌥ and press Tab to switch between individual windows, including minimized ones and those on other desktops. Press ⌥` for the current app's windows only. While it's open, press S to search, or close, minimize, hide or quit without switching. Choose previews, icons or titles, and set exceptions for apps such as remote desktops
 - **Window management:** off until you turn it on. Move and resize windows with the keyboard: halves, quarters, thirds, maximize, center, resize, restore and moving between displays. Most default shortcuts are the same as [Rectangle](https://github.com/rxhanson/Rectangle)'s, such as ⌃⌥← for the left half
 - **Link Router:** make DevTools Hub your default browser, and each link you click opens in the browser and profile your rules choose. Match by domain, pattern, regex, the app you clicked in, keys held or JavaScript. It also removes tracking parameters and unwraps redirect links. Hold ⌥ while clicking to pick a browser
+- **Ports:** see which process is listening on each port, such as 3000, open it in your browser, or stop it in one click
+- **Command palette:** press ⌥⌘K anywhere and type. For example, `uuid` and Return copies a new UUID, `jwt` decodes the token you copied, and `awake` keeps your Mac awake. It also opens any tool
+- **Smart clipboard:** copy a JWT, JSON, a URL, a Unix timestamp, a color, a cron schedule or Base64, and the menu bar menu and the palette offer to open it in the right tool. It looks at the clipboard only when you open them, and never at passwords that apps mark as private
 - **Keep Awake:** stop your Mac from sleeping for 15 minutes to 8 hours, until a time, while an app such as Xcode is open, or until you turn it off. Choose whether the display stays on, and stop when the battery runs low. It uses the same macOS setting as `caffeinate`, so it needs no permissions
 
 ## Screenshots
@@ -162,6 +173,7 @@ To build a DMG on your own Mac, run `Scripts/build-release.sh 0.1.0`. It needs t
 | `App/WindowManagement/` | Window management's shortcuts, screen and settings |
 | `App/Links/` | Link Router's screen, rule editor and browser picker |
 | `App/KeepAwake/` | Keep Awake's screen |
+| `App/CommandPalette/` | The command palette, its commands and the smart clipboard |
 | `App/Tools/` | One file for each tool's screen |
 | `Packages/DevToolsHubKit/Sources/Core/` | Shortcuts, permissions and the tool list |
 | `Packages/DevToolsHubKit/Sources/Clipboard/` | Watching, storing and searching what you copy |

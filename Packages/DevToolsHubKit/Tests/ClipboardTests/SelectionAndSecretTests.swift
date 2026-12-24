@@ -152,3 +152,20 @@ import Testing
         #expect(view.validateUserInterfaceItem(item))
     }
 }
+
+@Suite struct PrivateClipboardTests {
+    @MainActor @Test func spotsSecretsAndRemoteContent() {
+        let board = NSPasteboard(name: NSPasteboard.Name("test-\(UUID().uuidString)"))
+        defer { board.releaseGlobally() }
+        board.clearContents()
+        board.setString("hello", forType: .string)
+        #expect(!PasteboardReader.isPrivateOrRemote(board))
+        board.clearContents()
+        board.setString("secret", forType: .string)
+        board.setString("", forType: NSPasteboard.PasteboardType("org.nspasteboard.ConcealedType"))
+        #expect(PasteboardReader.isPrivateOrRemote(board))
+        board.clearContents()
+        board.setString("x", forType: NSPasteboard.PasteboardType("com.apple.is-remote-clipboard"))
+        #expect(PasteboardReader.isPrivateOrRemote(board))
+    }
+}

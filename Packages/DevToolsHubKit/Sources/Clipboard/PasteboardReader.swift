@@ -12,6 +12,14 @@ public enum PasteboardReader {
     /// Content from a nearby iPhone or Mac. Reading it can freeze the app while it downloads.
     static let remoteType = "com.apple.is-remote-clipboard"
 
+    /// A secret an app marked as private, or content still on another device. Checks only the kinds
+    /// of data, so it doesn't read anything.
+    @MainActor
+    public static func isPrivateOrRemote(_ pasteboard: NSPasteboard) -> Bool {
+        let types = Set((pasteboard.types ?? []).map(\.rawValue))
+        return !privateTypes.isDisjoint(with: types) || types.contains(remoteType)
+    }
+
     /// Checks only the kinds of data, which doesn't need the user's permission.
     @MainActor
     public static func shouldKeep(_ pasteboard: NSPasteboard) -> Bool {

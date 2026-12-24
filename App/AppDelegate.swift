@@ -1,6 +1,7 @@
 import AppKit
 import Awake
 import Core
+import DevTools
 import Links
 import SwiftUI
 import Windows
@@ -17,6 +18,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
             self?.showMainWindow()
         })
     private lazy var linkPicker = LinkPickerController(links: model.links, hotkeys: model.hotkeys)
+    private lazy var palette = CommandPaletteController { [weak self] in
+        guard let self else { return [] }
+        return model.paletteCommands(paletteActions)
+    }
+    private var paletteActions: PaletteActions {
+        PaletteActions(
+            showTool: { [weak self] id in
+                self?.model.selection = .tool(id)
+                self?.showMainWindow()
+            },
+            showClipboardHistory: { [weak self] in self?.clipboardPanel.toggle() },
+            showSettings: { [weak self] in self?.showSettings() })
+    }
     private var statusItem: NSStatusItem?
     private var window: NSWindow?
     private let openItem = NSMenuItem(
@@ -24,6 +38,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
 
     private let clipboardItem = NSMenuItem(
         title: "Clipboard History", action: #selector(showClipboardHistory), keyEquivalent: "")
+
+    private let paletteItem = NSMenuItem(title: "Command Palette", action: #selector(showPalette), keyEquivalent: "")
+
+    /// Offers to open what is on the clipboard in the right tool. Hidden when it is ordinary text.
+    private let smartClipboardItem = NSMenuItem(title: "", action: #selector(openClipboardInTool), keyEquivalent: "")
+    private let smartClipboardSeparator = NSMenuItem.separator()
+    private var clipboardDetection: ClipboardDetection?
+
+    @objc private func showPalette() { palette.toggle() }
+
+    @objc private func openClipboardInTool() {
+        guard let clipboardDetection else { return }
+        model.open(clipboardDetection)
+        showMainWindow()
+    }
 
     private let arrangeItem = NSMenuItem(title: "Arrange Window", action: nil, keyEquivalent: "")
 
@@ -74,12 +103,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
             // Both pop-ups capture keys, so only one can be open.
             if let scope = SwitcherScope(hotkeyID: id) {
                 self?.clipboardPanel.close()
+                self?.palette.close()
                 self?.switcherPanel.advance(scope)
                 return
             }
             self?.switcherPanel.cancel()
+            if id != AppModel.commandPalette.id { self?.palette.close() }
             switch id {
             case AppModel.openHub.id: self?.toggleMainWindow()
+            case AppModel.commandPalette.id:
+                self?.clipboardPanel.close()
+                self?.palette.toggle()
             case AppModel.clipboardHistory.id: self?.clipboardPanel.toggle()
             case AppModel.keepAwake.id: self?.model.keepAwake.toggle()
             default:
@@ -197,8 +231,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         item.button?.image = MenuBarIcon.make()
         let menu = NSMenu()
         menu.delegate = self
+        smartClipboardItem.target = self
+        menu.addItem(smartClipboardItem)
+        menu.addItem(smartClipboardSeparator)
         openItem.target = self
         menu.addItem(openItem)
+        paletteItem.target = self
+        menu.addItem(paletteItem)
         clipboardItem.target = self
         menu.addItem(clipboardItem)
         arrangeItem.submenu = makeArrangeMenu()
@@ -276,6 +315,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         showMainWindow()
     }
 
+    /// Reads the clipboard only now, when you open the menu.
+    private func updateSmartClipboardItem() {
+        let detection = AppModel.clipboardDetections().first
+        clipboardDetection = detection
+        smartClipboardItem.isHidden = detection == nil
+        smartClipboardSeparator.isHidden = detection == nil
+        guard let detection, let tool = Tool.all.first(where: { $0.id == detection.toolID }) else { return }
+        smartClipboardItem.title = "Open Copied \(detection.title) in \(tool.name)"
+        smartClipboardItem.subtitle = String(detection.detail.prefix(60))
+        smartClipboardItem.image = NSImage(systemSymbolName: tool.symbol, accessibilityDescription: nil)
+    }
+
     private func makeArrangeMenu() -> NSMenu {
         let menu = NSMenu()
         for group in WindowAction.Group.allCases {
@@ -291,6 +342,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     }
 
     func menuWillOpen(_ menu: NSMenu) {
+        guard menu === statusItem?.menu else { return }
+        updateSmartClipboardItem()
+        let paletteCombo = model.hotkeys.combos[AppModel.commandPalette.id]
+        paletteItem.badge = paletteCombo.map { NSMenuItemBadge(string: $0.displayString) }
         let combo = model.hotkeys.combos[AppModel.openHub.id]
         openItem.badge = combo.map { NSMenuItemBadge(string: $0.displayString) }
         let clipboardCombo = model.hotkeys.combos[AppModel.clipboardHistory.id]
