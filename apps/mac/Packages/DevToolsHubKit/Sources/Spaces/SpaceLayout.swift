@@ -9,7 +9,7 @@ public struct SpaceInfo: Equatable, Hashable, Sendable, Identifiable {
     public let managedID: Int
     /// The display it is on now.
     public let displayID: String
-    /// Its place among the desktops on its display, from 1, as in Mission Control. Nil for full-screen apps.
+    /// Its number in Mission Control, which counts on from one display to the next. Nil for full-screen apps.
     public let number: Int?
     public var isFullScreen: Bool { number == nil }
     public var id: String { uuid }
@@ -36,10 +36,12 @@ public struct DisplaySpaces: Equatable, Sendable, Identifiable {
 public enum SpaceLayout {
     /// Reads what `CGSCopyManagedDisplaySpaces` returns. Entries it doesn't understand are skipped,
     /// so a change in a future macOS shows fewer Spaces rather than wrong ones.
-    public static func parse(_ raw: [[String: Any]]) -> [DisplaySpaces] {
-        raw.compactMap { display in
+    /// Desktops are numbered from the main display on.
+    public static func parse(_ raw: [[String: Any]], mainDisplay: String? = nil) -> [DisplaySpaces] {
+        let isMain: ([String: Any]) -> Bool = { mainDisplay != nil && $0["Display Identifier"] as? String == mainDisplay }
+        var desktopNumber = 0
+        return (raw.filter(isMain) + raw.filter { !isMain($0) }).compactMap { display in
             guard let displayID = display["Display Identifier"] as? String else { return nil }
-            var desktopNumber = 0
             let spaces: [SpaceInfo] = ((display["Spaces"] as? [[String: Any]]) ?? []).compactMap { space in
                 guard let uuid = space["uuid"] as? String, let managedID = space["ManagedSpaceID"] as? Int else { return nil }
                 // Type 0 is a desktop; 4 is an app in full screen.
@@ -102,7 +104,7 @@ public struct SystemSpaceReader: SpaceReading {
     public func read() -> [DisplaySpaces]? {
         guard let (connection, copy) = Self.functions,
               let raw = copy(connection())?.takeRetainedValue() as? [[String: Any]] else { return nil }
-        return SpaceLayout.parse(raw)
+        return SpaceLayout.parse(raw, mainDisplay: Self.uuid(ofDisplay: CGMainDisplayID()))
     }
 
     /// The UUID macOS uses for a display, to match it with an NSScreen.

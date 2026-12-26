@@ -5,21 +5,11 @@ import Windows
 
 struct GeneralSettingsView: View {
     @Bindable var model: AppModel
-    @State private var loginItem = LoginItem()
 
     var body: some View {
         Form {
             Section {
-                Toggle("Open at login", isOn: Binding(
-                    get: { loginItem.isOn }, set: { loginItem.set($0) }))
-                if loginItem.status == .requiresApproval {
-                    LabeledContent("Approve DevTools Hub in System Settings to finish.") {
-                        Button("Open Login Items") { SMAppService.openSystemSettingsLoginItems() }
-                    }
-                }
-                if let message = loginItem.errorMessage {
-                    Text(message).foregroundStyle(.red)
-                }
+                LoginToggle()
                 Toggle("Always show in the Dock and ⌘Tab", isOn: $model.staysInDock)
             } footer: {
                 SettingsFooter("DevTools Hub stays in the menu bar when you close this window. "
@@ -28,8 +18,28 @@ struct GeneralSettingsView: View {
         }
         .formStyle(.grouped)
         .navigationTitle("General")
-        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
-            loginItem.refresh()
+    }
+}
+
+/// Opens the whole app at login. Also on the screens of features that only work while the app is running,
+/// where it's the same setting as in General.
+struct LoginToggle: View {
+    var title = "Open at login"
+    @State private var loginItem = LoginItem()
+
+    var body: some View {
+        Toggle(title, isOn: Binding(get: { loginItem.isOn }, set: { loginItem.set($0) }))
+            .onAppear { loginItem.refresh() }
+            .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+                loginItem.refresh()
+            }
+        if loginItem.status == .requiresApproval {
+            LabeledContent("Approve DevTools Hub in System Settings to finish.") {
+                Button("Open Login Items") { SMAppService.openSystemSettingsLoginItems() }
+            }
+        }
+        if let message = loginItem.errorMessage {
+            Text(message).foregroundStyle(.red)
         }
     }
 }
@@ -141,7 +151,7 @@ struct PermissionSettingsView: View {
                         if permissions.granted.contains(permission) {
                             Label("Allowed", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
                         } else if permissions.requested.contains(permission) {
-                            Button("Open Settings") { permissions.openSettings(for: permission) }
+                            PermissionButtons(permission: permission, permissions: permissions)
                         } else {
                             Button("Allow…") { permissions.request(permission) }
                         }
@@ -150,6 +160,7 @@ struct PermissionSettingsView: View {
                         Text(permission.reason)
                         if permissions.requested.contains(permission), !permissions.granted.contains(permission) {
                             Text("Answer the macOS prompt first. It may be behind another window.")
+                            Text(permissions.staleHint(for: permission))
                         }
                     }
                 }
@@ -192,13 +203,36 @@ struct PermissionNotice: View {
     var body: some View {
         LabeledContent {
             if permissions.requested.contains(permission) {
-                Button("Open Settings") { permissions.openSettings(for: permission) }
+                PermissionButtons(permission: permission, permissions: permissions)
             } else {
                 Button("Allow…") { permissions.request(permission) }
             }
         } label: {
             Label(message, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+            if permissions.requested.contains(permission) { Text(permissions.staleHint(for: permission)) }
         }
+    }
+}
+
+/// For a permission already asked for: turn it on, or start over if it's on but doesn't count.
+private struct PermissionButtons: View {
+    let permission: Permission
+    let permissions: PermissionCenter
+
+    var body: some View {
+        VStack(alignment: .trailing) {
+            Button("Open Settings") { permissions.openSettings(for: permission) }
+            Button("Reset and Reopen") { Task { await permissions.reset(permission) } }
+                .help("Removes DevTools Hub’s old \(permission.title) entry, reopens the app and asks again")
+        }
+    }
+}
+
+private extension PermissionCenter {
+    func staleHint(for permission: Permission) -> String {
+        resetFailed.contains(permission)
+            ? "That didn’t work. In System Settings, select DevTools Hub, click −, then add it again and reopen the app."
+            : "Already on in System Settings? Click Reset and Reopen, then allow it again."
     }
 }
 

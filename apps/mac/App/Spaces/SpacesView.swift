@@ -1,10 +1,14 @@
 import AppKit
+import Core
 import Spaces
 import SwiftUI
 
 struct SpacesView: View {
     @Bindable var spaces: SpaceNames
+    let permissions: PermissionCenter
     let preview: () -> Void
+    /// Called when the permission for names in Mission Control was allowed or removed.
+    let onPermissionChange: () -> Void
 
     var body: some View {
         Form {
@@ -52,9 +56,24 @@ struct SpacesView: View {
             Section("Menu bar") {
                 Toggle("Show the current Space’s name in the menu bar", isOn: $spaces.showsInMenuBar)
             }
+            Section {
+                Toggle("Show names in Mission Control", isOn: $spaces.showsInMissionControl)
+                if spaces.showsInMissionControl, !permissions.granted.contains(.accessibility) {
+                    PermissionNotice(permission: .accessibility,
+                                     message: "Names in Mission Control need Accessibility access", permissions: permissions)
+                }
+            } header: {
+                Text("Mission Control")
+            } footer: {
+                Text("Covers “Desktop 1” with the name you gave it. Desktops without a name or color keep macOS’s label.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            Section { LoginToggle(title: "Open DevTools Hub at login") }
         }
         .formStyle(.grouped)
         .navigationTitle("Spaces")
+        .refreshesPermissions(permissions)
+        .onChange(of: permissions.granted) { onPermissionChange() }
         // Picks up Spaces added or moved in Mission Control, which macOS doesn't announce.
         .onAppear { spaces.refresh(announces: false) }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
@@ -79,13 +98,27 @@ private struct SpaceRow: View {
 
     var body: some View {
         LabeledContent {
-            TextField("Name", text: $text, prompt: Text(placeholder))
+            HStack {
+                TextField("Name", text: $text, prompt: Text(placeholder))
+                    .labelsHidden()
+                    .focused($isEditing)
+                    // Saved when you press Return or leave the field, so the menu bar doesn't show half a name.
+                    .onSubmit(save)
+                    .onChange(of: isEditing) { if !isEditing { save() } }
+                    .onDisappear(perform: save)
+                Picker("Color", selection: Binding { spaces.color(for: space) } set: { spaces.setColor($0, for: space) }) {
+                    Label { Text("Default") } icon: { Image(nsImage: SpaceColor.defaultSwatch) }
+                        .tag(SpaceColor?.none)
+                    ForEach(SpaceColor.allCases) { color in
+                        Label { Text(color.title) } icon: { Image(nsImage: color.swatch) }
+                            .tag(SpaceColor?.some(color))
+                    }
+                }
+                .labelStyle(.titleAndIcon)
                 .labelsHidden()
-                .focused($isEditing)
-                // Saved when you press Return or leave the field, so the menu bar doesn't show half a name.
-                .onSubmit(save)
-                .onChange(of: isEditing) { if !isEditing { save() } }
-                .onDisappear(perform: save)
+                .fixedSize()
+                .help("The color of its name when you switch to it and in Mission Control")
+            }
         } label: {
             HStack(spacing: 6) {
                 Image(systemName: space.isFullScreen ? "arrow.up.left.and.arrow.down.right" : "rectangle")

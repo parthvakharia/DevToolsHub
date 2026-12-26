@@ -10,15 +10,17 @@ extension SwitcherScope {
         case .all:
             HotkeyAction(
                 id: "windowSwitcher", title: "Switch windows",
-                defaultCombo: KeyCombo(keyCode: kVK_Tab, modifiers: optionKey))
+                defaultCombo: KeyCombo(keyCode: kVK_Tab, modifiers: optionKey), replacesAppSwitcher: true)
         case .app:
             HotkeyAction(
                 id: "windowSwitcher.app", title: "Switch windows of the current app",
-                defaultCombo: KeyCombo(keyCode: kVK_ANSI_Grave, modifiers: optionKey))
+                defaultCombo: KeyCombo(keyCode: kVK_ANSI_Grave, modifiers: optionKey), replacesAppSwitcher: true)
         case .desktop:
-            HotkeyAction(id: "windowSwitcher.desktop", title: "Switch windows on this desktop", defaultCombo: nil)
+            HotkeyAction(id: "windowSwitcher.desktop", title: "Switch windows on this desktop", defaultCombo: nil,
+                         replacesAppSwitcher: true)
         case .display:
-            HotkeyAction(id: "windowSwitcher.display", title: "Switch windows on this display", defaultCombo: nil)
+            HotkeyAction(id: "windowSwitcher.display", title: "Switch windows on this display", defaultCombo: nil,
+                         replacesAppSwitcher: true)
         }
     }
 
@@ -42,6 +44,7 @@ final class SwitcherController {
         static let order = "switcher.order"
         static let release = "switcher.release"
         static let otherDesktops = "switcher.otherDesktops"
+        static let otherDisplays = "switcher.otherDisplays"
         static let minimized = "switcher.minimized"
         static let windowless = "switcher.appsWithoutWindows"
         static let onePerApp = "switcher.onePerApp"
@@ -80,13 +83,15 @@ final class SwitcherController {
     var style: SwitcherStyle {
         didSet {
             defaults.set(style.rawValue, forKey: Key.style)
-            if style != .previews { previews.clear() }
+            if style != .previews { previews.clear() } else if isEnabled { catalog.lookSoon() }
         }
     }
     var size: SwitcherSize { didSet { defaults.set(size.rawValue, forKey: Key.size) } }
     var order: SwitcherOrder { didSet { defaults.set(order.rawValue, forKey: Key.order) } }
     var release: SwitcherRelease { didSet { defaults.set(release.rawValue, forKey: Key.release) } }
     var includesOtherDesktops: Bool { didSet { defaults.set(includesOtherDesktops, forKey: Key.otherDesktops) } }
+    /// Off lists only the windows on the display the switcher opens on.
+    var includesOtherDisplays: Bool { didSet { defaults.set(includesOtherDisplays, forKey: Key.otherDisplays) } }
     /// Covers minimized windows and windows of hidden apps.
     var includesMinimized: Bool { didSet { defaults.set(includesMinimized, forKey: Key.minimized) } }
     var includesAppsWithoutWindows: Bool {
@@ -110,7 +115,7 @@ final class SwitcherController {
 
     init() {
         let defaults = UserDefaults.standard
-        defaults.register(defaults: [Key.otherDesktops: true, Key.minimized: true])
+        defaults.register(defaults: [Key.otherDesktops: true, Key.otherDisplays: true, Key.minimized: true])
         func choice<Value: RawRepresentable<String>>(_ key: String, _ standard: Value) -> Value {
             defaults.string(forKey: key).flatMap { Value(rawValue: $0) } ?? standard
         }
@@ -121,13 +126,19 @@ final class SwitcherController {
         order = choice(Key.order, .recent)
         release = choice(Key.release, .switchWindow)
         includesOtherDesktops = defaults.bool(forKey: Key.otherDesktops)
+        includesOtherDisplays = defaults.bool(forKey: Key.otherDisplays)
         includesMinimized = defaults.bool(forKey: Key.minimized)
         includesAppsWithoutWindows = defaults.bool(forKey: Key.windowless)
         onePerApp = defaults.bool(forKey: Key.onePerApp)
         selectsOnHover = defaults.bool(forKey: Key.hover)
         exceptions = defaults.data(forKey: Key.exceptions)
-            .flatMap { try? JSONDecoder().decode([SwitcherException].self, from: $0) } ?? []
+            .flatMap { try? JSONDecoder().decode([SwitcherException].self, from: $0) } ?? Self.remoteDesktops()
         catalog.listsAppsWithoutWindows = includesAppsWithoutWindows
+        catalog.onLook = { [weak self] in self?.previews.forget(allExcept: $0) }
+        catalog.onChange = { [weak self] windows, current in
+            guard let self, isEnabled, style == .previews else { return }
+            previews.prepare(current: current, all: windows.compactMap(\.pictureTarget))
+        }
         if isEnabled { catalog.start() }
         watchForExceptions()
     }
@@ -137,12 +148,16 @@ final class SwitcherController {
         filter.scope = scope
         filter.order = order
         filter.includesOtherDesktops = includesOtherDesktops
+        filter.includesOtherDisplays = includesOtherDisplays
         filter.includesMinimized = includesMinimized
         filter.onePerApp = onePerApp
         filter.hiddenApps = Set(exceptions.filter(\.isHidden).map(\.bundleID))
         filter.frontmost = NSWorkspace.shared.frontmostApplication?.processIdentifier
         let number = screen?.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID
         filter.display = number.map(CGDisplayBounds)
+        filter.displays = NSScreen.screens.compactMap {
+            ($0.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID).map(CGDisplayBounds)
+        }
         let result = catalog.load()
         return filter.apply(to: result.windows, current: result.current)
     }
@@ -183,6 +198,19 @@ final class SwitcherController {
     }
 
     // MARK: Exceptions
+
+    /// To begin with, full-screen remote desktops and virtual machines on this Mac get the shortcuts themselves,
+    /// so ⌥Tab or ⌘Tab reaches the other computer.
+    private static func remoteDesktops() -> [SwitcherException] {
+        [
+            "com.apple.ScreenSharing", "com.microsoft.rdc.macos", "com.teamviewer.TeamViewer", "com.parallels.desktop.console",
+            "com.vmware.fusion", "com.utmapp.UTM", "org.virtualbox.app.VirtualBoxVM", "com.citrix.receiver.icaviewer.mac",
+        ].compactMap { id in
+            guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: id) else { return nil }
+            let name = FileManager.default.displayName(atPath: url.path).replacingOccurrences(of: ".app", with: "")
+            return SwitcherException(bundleID: id, name: name, isHidden: false, pause: .fullScreen)
+        }
+    }
 
     /// Only watches if an exception needs it.
     private func watchForExceptions() {

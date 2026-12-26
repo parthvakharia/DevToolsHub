@@ -110,6 +110,14 @@ import Testing
     }
 }
 
+@Suite struct WindowPreviewTests {
+    @Test func startsWithTheSelectedWindowAndItsNeighbors() {
+        #expect(WindowPreviews.nearestFirst(Array(0..<5), to: 1) == [1, 2, 0, 3, 4])
+        #expect(WindowPreviews.nearestFirst(Array(0..<3), to: 0) == [0, 1, 2])
+        #expect(WindowPreviews.nearestFirst([Int](), to: 0).isEmpty)
+    }
+}
+
 @Suite struct WindowFilterTests {
     private func window(
         _ id: CGWindowID, _ app: String, _ title: String = "", pid: pid_t = 1, place: WindowEntry.Place = .onScreen,
@@ -139,7 +147,49 @@ import Testing
         #expect(ids { _ in } == [1, 2, 3, 4, 5])
         #expect(ids { $0.scope = .app; $0.frontmost = 1 } == [1, 3])
         #expect(ids { $0.scope = .desktop } == [1, 2])
-        #expect(ids { $0.scope = .display; $0.display = CGRect(x: 1500, y: 0, width: 1000, height: 800) } == [2])
+        let left = CGRect(x: 0, y: 0, width: 1500, height: 800), right = CGRect(x: 1500, y: 0, width: 1000, height: 800)
+        #expect(ids { $0.scope = .display; $0.display = right; $0.displays = [left, right] } == [2])
+        // Apps without windows aren't on any display, and have their own setting.
+        #expect(ids { $0.includesOtherDisplays = false; $0.display = right; $0.displays = [left, right] } == [2, 5])
+        #expect(ids { $0.includesOtherDisplays = false } == ids { _ in }) // The display isn't known.
+    }
+
+    @Test func windowsPartlyOffScreenStillBelongToADisplay() {
+        let left = CGRect(x: 0, y: 0, width: 1500, height: 800), right = CGRect(x: 1500, y: 0, width: 1000, height: 800)
+        var filter = WindowFilter()
+        filter.scope = .display
+        filter.displays = [left, right]
+        let windows = [window(1, "Safari", x: -80), window(2, "Notes", x: 1420), window(3, "Mail", x: 2480)]
+        filter.display = left
+        #expect(filter.apply(to: windows, current: nil).windows.map(\.id) == [1, 2])
+        filter.display = right
+        #expect(filter.apply(to: windows, current: nil).windows.map(\.id) == [3])
+    }
+
+    @Test func leavesOutWindowsNotWorthSwitchingTo() {
+        func isSwitchable(
+            _ subrole: String?, title: String = "Title", role: String? = "AXWindow", main: Bool = false,
+            fullScreen: Bool = false, layer: Int = 0, size: CGSize = CGSize(width: 500, height: 400)
+        ) -> Bool {
+            WindowScan.isSwitchable(
+                .init(title: title, role: role, subrole: subrole, isMain: main, isFullScreen: fullScreen),
+                layer: layer, size: size)
+        }
+        #expect(isSwitchable("AXStandardWindow", title: ""))
+        #expect(isSwitchable("AXDialog"))
+        #expect(!isSwitchable("AXDialog", title: ""))
+        #expect(isSwitchable("AXDialog", title: "", main: true))
+        #expect(!isSwitchable("AXFloatingWindow", main: true))
+        // Apps that don't say what kind of window it is.
+        #expect(isSwitchable(nil))
+        #expect(isSwitchable("AXUnknown"))
+        #expect(!isSwitchable("AXUnknown", title: ""))
+        #expect(!isSwitchable("AXUnknown", size: CGSize(width: 80, height: 20)))
+        #expect(!isSwitchable(nil, role: "AXGroup"))
+        // Kept on top of other windows: a real window, then an overlay.
+        #expect(isSwitchable("AXStandardWindow", main: true, layer: 3))
+        #expect(isSwitchable("AXStandardWindow", fullScreen: true, layer: 3))
+        #expect(!isSwitchable("AXStandardWindow", layer: 3))
     }
 
     @Test func settingsLeaveWindowsOut() {

@@ -15,7 +15,7 @@ struct PickerChoice: Identifiable, Hashable {
 
     static func all(_ browsers: [InstalledBrowser]) -> [PickerChoice] {
         browsers.flatMap { browser in
-            browser.profiles.count > 1
+            browser.offersProfiles
                 ? browser.profiles.map { PickerChoice(browser: browser, profile: $0) }
                 : [PickerChoice(browser: browser, profile: nil)]
         }
@@ -86,7 +86,7 @@ final class LinkPickerController: NSObject, NSWindowDelegate {
         panel.setContentSize(size)
         // Just below the pointer, kept on its screen.
         let mouse = NSEvent.mouseLocation
-        if let area = (NSScreen.screens.first { $0.frame.contains(mouse) } ?? NSScreen.main)?.visibleFrame {
+        if let area = NSScreen.withPointer?.visibleFrame {
             let x = min(max(mouse.x - size.width / 2, area.minX + 8), area.maxX - size.width - 8)
             let y = min(max(mouse.y - size.height - 12, area.minY + 8), area.maxY - size.height - 8)
             panel.setFrameOrigin(NSPoint(x: x, y: y))

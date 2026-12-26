@@ -32,6 +32,7 @@ struct WindowManagementView: View {
         Form {
             Section {
                 Toggle("Arrange windows with shortcuts", isOn: $controller.isEnabled)
+                LoginToggle(title: "Open DevTools Hub at login")
                 if !permissions.granted.contains(.accessibility) {
                     PermissionNotice(
                         permission: .accessibility, message: "Needs Accessibility to move windows.",

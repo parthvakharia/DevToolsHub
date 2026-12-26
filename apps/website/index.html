@@ -280,7 +280,6 @@ textarea.code{font-family:var(--mono)}
 /* install */
 .os{margin-top:48px;font-size:26px;font-weight:700}
 .os+.steps{margin-top:18px}
-.cmd.addr code::before{content:none}
 .steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px;margin-top:36px;counter-reset:s}
 .step{padding:24px;border-radius:18px;background:var(--panel);border:1px solid var(--line);display:flex;flex-direction:column;gap:12px}
 .step h3::before{counter-increment:s;content:counter(s);display:inline-grid;place-items:center;width:28px;height:28px;border-radius:50%;background:var(--teal);color:#032127;font-size:15px;margin-inline-end:10px}
@@ -488,7 +487,7 @@ footer .r{margin-inline-start:auto}
       </div>
       <div>
         <p class="lead">Select text on a page, right-click it and choose a tool. The answer opens in a panel next to it, on Mac, Windows and Linux.</p>
-        <div class="ctas"><a class="btn primary" data-ext href="https://github.com/brijeshbhakta30/DevToolsHub/releases?q=%22DevTools+Hub+for+Chrome%22&expanded=true">Download for Chrome</a><a class="btn" href="#install-chrome">How to install</a></div>
+        <div class="ctas"><a class="btn primary" href="https://chromewebstore.google.com/detail/devtools-hub/pdgamfekjldlmfngjnmjdlodohcjhmmj">Add to Chrome</a><a class="btn" href="#install-chrome">How to install</a></div>
       </div>
     </div>
     <div class="browser glass">
@@ -724,24 +723,23 @@ footer .r{margin-inline-start:auto}
     </div>
     <p class="alt">Rather not use Terminal? When macOS blocks the file, click Done, then Open Anyway in System Settings › Privacy &amp; Security. Or build it yourself with Xcode:</p>
     <div class="cmd" style="margin-top:12px;max-width:820px"><code>git clone https://github.com/brijeshbhakta30/DevToolsHub &amp;&amp; cd DevToolsHub/apps/mac &amp;&amp; xcodebuild -scheme DevToolsHub -derivedDataPath build build</code><button data-copy>Copy</button></div>
-    <h3 class="os" id="install-chrome">In Chrome</h3>
+    <h3 class="os" id="install-chrome">In Chrome or Edge</h3>
     <div class="steps">
       <div class="step">
-        <h3>Download and unzip</h3>
-        <p>Put the unzipped folder somewhere permanent, such as Documents. Chrome runs the extension from it.</p>
-        <a class="btn primary" data-ext href="https://github.com/brijeshbhakta30/DevToolsHub/releases?q=%22DevTools+Hub+for+Chrome%22&expanded=true" style="align-self:flex-start">Download for Chrome</a>
+        <h3>Add it</h3>
+        <p>Get it from the Chrome Web Store, which also keeps it up to date. You need version 125 or later.</p>
+        <a class="btn primary" href="https://chromewebstore.google.com/detail/devtools-hub/pdgamfekjldlmfngjnmjdlodohcjhmmj" style="align-self:flex-start">Add to Chrome</a>
       </div>
       <div class="step">
-        <h3>Turn on Developer mode</h3>
-        <p>Open this address in a new tab, then turn on <b>Developer mode</b> at the top right.</p>
-        <div class="cmd addr"><code>chrome://extensions</code><button data-copy>Copy</button></div>
+        <h3>Pin it</h3>
+        <p>Click the puzzle icon in the toolbar, then the pin next to DevTools Hub.</p>
       </div>
       <div class="step">
-        <h3>Load it</h3>
-        <p>Click <b>Load unpacked</b> and choose the unzipped folder. Then click the puzzle icon in Chrome’s toolbar and pin DevTools Hub.</p>
+        <h3>Use it</h3>
+        <p>Click the nut icon to open the panel. Or select text on a page, right-click it and choose a tool.</p>
       </div>
     </div>
-    <p class="alt">The extension isn’t in the Chrome Web Store, so Chrome won’t update it for you. To update, replace the files in that folder with a newer download and click the reload arrow on the extension’s card.</p>
+    <p class="alt">In Edge, open the same page and allow extensions from other stores when it asks. For Firefox, get the <code>.xpi</code> file from the <a href="https://github.com/brijeshbhakta30/DevToolsHub/releases?q=%22DevTools+Hub+for+Chrome%22&amp;expanded=true">extension’s releases on GitHub</a> and follow the <a href="https://github.com/brijeshbhakta30/DevToolsHub/tree/main/apps/browser-extension#firefox">Firefox steps</a>.</p>
   </div>
 </section>
 
@@ -749,7 +747,7 @@ footer .r{margin-inline-start:auto}
   <h2>Your tools, wherever you work.</h2>
   <div class="ctas">
     <a class="btn primary" href="https://github.com/brijeshbhakta30/DevToolsHub/releases/latest">Download for macOS</a>
-    <a class="btn primary" data-ext href="https://github.com/brijeshbhakta30/DevToolsHub/releases?q=%22DevTools+Hub+for+Chrome%22&expanded=true">Download for Chrome</a>
+    <a class="btn primary" href="https://chromewebstore.google.com/detail/devtools-hub/pdgamfekjldlmfngjnmjdlodohcjhmmj">Add to Chrome</a>
     <a class="btn" href="https://github.com/brijeshbhakta30/DevToolsHub">Star on GitHub</a>
   </div>
 </section>
@@ -1022,21 +1020,6 @@ scene('s-keys', p => {
   $('extMenu').innerHTML = items.map(([name]) => `<button>${name}</button>`).join('');
   $('extMenu').querySelectorAll('button').forEach((b, i) => { b.onclick = () => show(i); });
   show(0);
-
-  /* GitHub has no fixed link to the newest extension: its "latest release" is always the Mac app. So this
-     finds the newest zip when a download button is about to be seen. Until then, or if that fails, the
-     buttons open the extension's releases on GitHub. */
-  const buttons = document.querySelectorAll('[data-ext]');
-  const seen = new IntersectionObserver(async entries => {
-    if (!entries.some(e => e.isIntersecting)) return;
-    seen.disconnect();
-    try {
-      const found = await (await fetch('https://api.github.com/repos/brijeshbhakta30/DevToolsHub/releases?per_page=100')).json();
-      const zip = found.filter(r => !r.draft && r.tag_name.startsWith('extension-v')).flatMap(r => r.assets).find(a => a.name.endsWith('.zip'));
-      if (zip) buttons.forEach(b => { b.href = zip.browser_download_url; });
-    } catch {}
-  }, {rootMargin: '600px'});
-  buttons.forEach(b => seen.observe(b));
 }
 
 /* ---------------- developer tools carousel ---------------- */

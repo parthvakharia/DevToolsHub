@@ -168,6 +168,23 @@ private let safari = BrowserTarget(bundleID: "com.apple.Safari")
         #expect(BrowserFamily.firefoxProfiles(ini: ini).map(\.id) == ["work", "default-release"])
     }
 
+    @Test func tellsBlockedProfilesFromMissingOnes() throws {
+        let files = FileManager.default
+        let home = files.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? files.removeItem(at: home) }
+        let family = BrowserFamily(bundleID: "com.google.Chrome")
+        #expect(family.findProfiles(home: home) == .found([]))
+
+        let file = try #require(family.profileList(home: home))
+        try files.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data(#"{"profile":{"info_cache":{"Default":{"name":"Personal"}}}}"#.utf8).write(to: file)
+        #expect(family.findProfiles(home: home) == .found([.init(id: "Default", name: "Personal")]))
+
+        try files.setAttributes([.posixPermissions: 0], ofItemAtPath: file.path)
+        #expect(family.findProfiles(home: home) == .blocked)
+        #expect(BrowserFamily(bundleID: "com.apple.Safari").findProfiles(home: home) == .found([]))
+    }
+
     @Test func launchArguments() {
         let link = url("https://a.com/")
         let work = BrowserTarget(bundleID: "com.google.Chrome", profile: .init(id: "Profile 1", name: "Work"))

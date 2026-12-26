@@ -55,6 +55,7 @@ final class AppModel {
     @ObservationIgnored let spaceOverlay = SpaceOverlayController()
     @ObservationIgnored let spaceRename = SpaceRenamePanel()
     let spaces = SpaceNames(reader: SystemSpaceReader())
+    @ObservationIgnored private(set) lazy var missionControlNames = MissionControlNames(spaces: spaces)
 
     // Kept here so what you typed is still there after switching tools. Never saved to disk.
     let jwt = JWTModel()
@@ -85,6 +86,7 @@ final class AppModel {
             actions: Self.generalHotkeys + SwitcherScope.hotkeys + WindowAction.hotkeys,
             registrar: CarbonHotkeyRegistrar(), disabled: disabled
         ) { [weak self] id in self?.onHotkey(id) }
+        permissions.reopen = Reopen.now
         clipboard.onEnabledChange = { [weak self] in self?.hotkeys.setEnabled($0, for: Self.clipboardHistory) }
         switcher.onActiveChange = { [weak self] isActive in
             for action in SwitcherScope.hotkeys { self?.hotkeys.setEnabled(isActive, for: action) }
@@ -96,11 +98,17 @@ final class AppModel {
             for action in WindowAction.hotkeys { self?.hotkeys.setEnabled(isEnabled, for: action) }
             if isEnabled { self?.permissions.requestIfMissing(.accessibility) }
         }
+        spaces.onMissionControlChange = { [weak self] in
+            guard let self else { return }
+            if spaces.showsInMissionControl { permissions.requestIfMissing(.accessibility) }
+            missionControlNames.update()
+        }
     }
 
     /// Permissions used by features that are on. Leaves out Screen Recording, since previews are optional.
     var neededPermissions: Set<Permission> {
-        clipboard.isEnabled || switcher.isEnabled || windowManagement.isEnabled ? [.accessibility] : []
+        let namesSpaces = spaces.showsInMissionControl
+        return clipboard.isEnabled || switcher.isEnabled || windowManagement.isEnabled || namesSpaces ? [.accessibility] : []
     }
 }
 

@@ -53,10 +53,14 @@ public actor WindowMover {
     }
 
     public func perform(_ action: WindowAction, app pid: pid_t, areas: [CGRect], options: Options) -> Outcome {
-        guard let window = AXWindow.focused(in: pid), let current = window.frame else { return .noWindow }
-        guard !window.isFullScreen else { return .fullScreen }
+        let found = AXWindow.reach(pid) {
+            AXWindow.focused(in: pid).flatMap { window in
+                window.frame.map { (window: window, frame: $0, isFullScreen: window.isFullScreen, id: window.id) }
+            }
+        }
+        guard let (window, current, isFullScreen, id) = found else { return .noWindow }
+        guard !isFullScreen else { return .fullScreen }
         guard let display = WindowGeometry.display(of: current, in: areas) else { return .noDisplay }
-        let id = window.id
         let area = areas[display]
         // Forget what we did if the window has been moved since.
         let record = id.flatMap { records[$0] }.flatMap { WindowGeometry.isClose($0.placed, current) ? $0 : nil }
@@ -81,7 +85,8 @@ public actor WindowMover {
         }
 
         let placed: CGRect
-        switch window.move(to: target, in: destination, of: pid) {
+        let finalArea = destination
+        switch AXWindow.reach(pid, { window.move(to: target, in: finalArea, of: pid) }) {
         case .success(let frame): placed = frame
         case .failure(let error): return .refused(error.code.rawValue)
         }

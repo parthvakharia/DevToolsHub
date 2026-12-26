@@ -29,6 +29,14 @@ public enum Permission: String, CaseIterable, Identifiable, Sendable {
         }
     }
 
+    /// What `tccutil` calls it.
+    var serviceName: String {
+        switch self {
+        case .accessibility: "Accessibility"
+        case .screenRecording: "ScreenCapture"
+        }
+    }
+
     var settingsURL: URL {
         let pane = self == .accessibility ? "Privacy_Accessibility" : "Privacy_ScreenCapture"
         return URL(string: "x-apple.systempreferences:com.apple.preference.security?\(pane)")!
@@ -41,6 +49,8 @@ public final class PermissionCenter {
     public private(set) var granted: Set<Permission> = []
     /// Permissions asked for since the app opened.
     public private(set) var requested: Set<Permission> = []
+    /// Permissions that couldn't be reset.
+    public private(set) var resetFailed: Set<Permission> = []
     /// Whether to show a reminder when the app opens with a permission missing.
     public var remindsAtLaunch: Bool {
         didSet { defaults.set(!remindsAtLaunch, forKey: Self.muteKey) }
@@ -54,15 +64,21 @@ public final class PermissionCenter {
 
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private let isGranted: (Permission) -> Bool
+    @ObservationIgnored private let clearEntry: (Permission) async -> Bool
+    /// Quits the app and opens it again.
+    @ObservationIgnored public var reopen: () -> Void = {}
     private static let muteKey = "mutePermissionReminder"
+    private static let askKey = "askForPermissionAtLaunch"
 
-    /// `isGranted` can be replaced in tests.
+    /// `isGranted` and `clearEntry` can be replaced in tests.
     public init(
         defaults: UserDefaults = .standard,
-        isGranted: @escaping (Permission) -> Bool = PermissionCenter.systemStatus
+        isGranted: @escaping (Permission) -> Bool = PermissionCenter.systemStatus,
+        clearEntry: @escaping (Permission) async -> Bool = PermissionCenter.clearSystemEntry
     ) {
         self.defaults = defaults
         self.isGranted = isGranted
+        self.clearEntry = clearEntry
         remindsAtLaunch = !defaults.bool(forKey: Self.muteKey)
         refresh()
     }
@@ -100,6 +116,39 @@ public final class PermissionCenter {
     public func requestIfMissing(_ permission: Permission) {
         refresh()
         if !granted.contains(permission) { request(permission) }
+    }
+
+    /// For a permission that looks on but doesn't count. macOS ties it to the app's signature, so after
+    /// replacing the app with a differently signed copy the old entry stays and blocks a new one.
+    /// Removes the entry, then reopens the app, which asks again.
+    public func reset(_ permission: Permission) async {
+        guard await clearEntry(permission) else {
+            resetFailed.insert(permission)
+            return
+        }
+        defaults.set(permission.rawValue, forKey: Self.askKey)
+        reopen()
+    }
+
+    /// The permission to ask for after a reset reopened the app. Given only once.
+    public func takeRequestAfterReset() -> Permission? {
+        let permission = defaults.string(forKey: Self.askKey).flatMap(Permission.init(rawValue:))
+        defaults.removeObject(forKey: Self.askKey)
+        return permission.flatMap { granted.contains($0) ? nil : $0 }
+    }
+
+    /// Only this app's own entry. Other apps keep theirs.
+    public nonisolated static func clearSystemEntry(_ permission: Permission) async -> Bool {
+        guard let app = Bundle.main.bundleIdentifier else { return false }
+        return await withCheckedContinuation { continuation in
+            let process = Process()
+            process.executableURL = URL(fileURLWithPath: "/usr/bin/tccutil")
+            process.arguments = ["reset", permission.serviceName, app]
+            process.standardOutput = FileHandle.nullDevice
+            process.standardError = FileHandle.nullDevice
+            process.terminationHandler = { continuation.resume(returning: $0.terminationStatus == 0) }
+            do { try process.run() } catch { continuation.resume(returning: false) }
+        }
     }
 
     /// For when macOS won't prompt again because it already asked once.

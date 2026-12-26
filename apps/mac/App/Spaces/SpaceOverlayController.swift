@@ -7,14 +7,15 @@ final class SpaceOverlayController {
     private var panel: NSPanel?
     private var hide: Task<Void, Never>?
 
-    func show(_ name: String, on displayID: String?, position: OverlayPosition, size: OverlaySize, duration: Double) {
+    func show(_ name: String, color: SpaceColor?, on displayID: String?, position: OverlayPosition, size: OverlaySize,
+              duration: Double) {
         hide?.cancel()
         panel?.close()
         panel = nil
 
         let label = NSTextField(labelWithString: name)
         label.font = .systemFont(ofSize: size.fontSize, weight: .semibold)
-        label.textColor = .labelColor
+        label.textColor = color?.textColor ?? .labelColor
         label.lineBreakMode = .byTruncatingTail
         label.maximumNumberOfLines = 1
         let padding = NSEdgeInsets(top: size.fontSize * 0.45, left: size.fontSize * 0.8,

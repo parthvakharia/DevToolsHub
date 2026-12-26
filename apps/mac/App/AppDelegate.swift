@@ -137,6 +137,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
             UserDefaults.standard.set(true, forKey: "hasLaunched")
             showMainWindow()
         }
+        if let permission = model.permissions.takeRequestAfterReset() {
+            model.selection = .permissions
+            showMainWindow()
+            model.permissions.request(permission)
+            return
+        }
         let missing = model.permissions.launchReminder(needed: model.neededPermissions)
         if !missing.isEmpty { showPermissionReminder(missing) }
     }
@@ -172,6 +178,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
 
     func applicationWillTerminate(_ notification: Notification) {
         model.clipboard.history.finishWriting()
+        model.hotkeys.releaseSystemKeys()
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
@@ -287,13 +294,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
                     if let app = NSWorkspace.shared.frontmostApplication?.localizedName { spaces.noteApp(app, for: space) }
                 }
                 guard let self, spaces.current?.uuid == space.uuid else { return } // Already moved on.
-                model.spaceOverlay.show(spaces.name(for: space), on: space.displayID, position: spaces.position,
-                                        size: spaces.size, duration: spaces.duration)
+                model.spaceOverlay.show(spaces.name(for: space), color: spaces.color(for: space), on: space.displayID,
+                                        position: spaces.position, size: spaces.size, duration: spaces.duration)
             }
         }
         let workspace = NSWorkspace.shared.notificationCenter
-        workspace.addObserver(forName: NSWorkspace.activeSpaceDidChangeNotification, object: nil, queue: .main) { _ in
+        workspace.addObserver(forName: NSWorkspace.activeSpaceDidChangeNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated {
+                // The permission may have been allowed since the last switch, which macOS doesn't announce.
+                self?.model.missionControlNames.update()
                 // The list is sometimes a moment behind the notification, so look again a few times.
                 guard spaces.refresh() == nil else { return }
                 Task { @MainActor in
@@ -316,6 +325,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         ) { _ in
             MainActor.assumeIsolated { _ = spaces.refresh(announces: false) }
         }
+        model.missionControlNames.update()
         updateStatusIcon()
     }
 

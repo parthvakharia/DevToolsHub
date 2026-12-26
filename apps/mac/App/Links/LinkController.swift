@@ -8,7 +8,11 @@ struct InstalledBrowser: Identifiable, Hashable {
     let name: String
     let url: URL
     let profiles: [BrowserProfile]
+    /// macOS didn't let us read the profiles, so these are the ones the user added.
+    var profilesAreBlocked = false
     var id: String { bundleID }
+    /// One profile found on disk isn't a choice, but one the user added is there to be used.
+    var offersProfiles: Bool { profiles.count > (profilesAreBlocked ? 0 : 1) }
     var family: BrowserFamily { BrowserFamily(bundleID: bundleID) }
 }
 
@@ -60,8 +64,12 @@ final class LinkController {
         var seen = Set<String>()
         browsers = NSWorkspace.shared.urlsForApplications(toOpen: Self.probe).compactMap { url in
             guard let id = Bundle(url: url)?.bundleIdentifier, id != Self.ownID, seen.insert(id).inserted else { return nil }
-            return InstalledBrowser(bundleID: id, name: Self.displayName(of: url), url: url,
-                                    profiles: BrowserFamily(bundleID: id).profiles())
+            let name = Self.displayName(of: url)
+            return switch BrowserFamily(bundleID: id).findProfiles() {
+            case .found(let profiles): InstalledBrowser(bundleID: id, name: name, url: url, profiles: profiles)
+            case .blocked:
+                InstalledBrowser(bundleID: id, name: name, url: url, profiles: addedProfiles[id] ?? [], profilesAreBlocked: true)
+            }
         }
         .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
         let current = Self.defaultBrowserID
@@ -109,6 +117,23 @@ final class LinkController {
             let code = (error as NSError).code
             if code != NSUserCancelledError, code != -128 { errorMessage = error.localizedDescription }
         }
+        refresh()
+    }
+
+    // MARK: Profiles macOS keeps from us
+
+    private static let addedProfilesKey = "links.addedProfiles"
+
+    /// By browser. Only used while macOS blocks the browser's own list.
+    private var addedProfiles: [String: [BrowserProfile]] {
+        UserDefaults.standard.data(forKey: Self.addedProfilesKey)
+            .flatMap { try? JSONDecoder().decode([String: [BrowserProfile]].self, from: $0) } ?? [:]
+    }
+
+    func setProfiles(_ profiles: [BrowserProfile], for browser: InstalledBrowser) {
+        var all = addedProfiles
+        all[browser.bundleID] = profiles
+        if let data = try? JSONEncoder().encode(all) { UserDefaults.standard.set(data, forKey: Self.addedProfilesKey) }
         refresh()
     }
 

@@ -6,6 +6,8 @@ public struct WindowFilter: Sendable {
     public var scope = SwitcherScope.all
     public var order = SwitcherOrder.recent
     public var includesOtherDesktops = true
+    /// Off lists only the windows on `display`, whatever the scope.
+    public var includesOtherDisplays = true
     public var includesMinimized = true
     public var onePerApp = false
     public var hiddenApps: Set<String> = []
@@ -13,6 +15,8 @@ public struct WindowFilter: Sendable {
     public var frontmost: pid_t?
     /// The display to list, in the coordinates macOS uses for windows.
     public var display: CGRect?
+    /// Every display. Decides where a window belongs when it's partly off screen or across two of them.
+    public var displays: [CGRect] = []
 
     public init() {}
 
@@ -50,13 +54,12 @@ public struct WindowFilter: Sendable {
         case .minimized, .hidden: guard includesMinimized else { return false }
         case .noWindow: return scope == .all
         }
+        if scope == .display || !includesOtherDisplays, let display,
+           let index = WindowGeometry.display(of: window.frame, in: displays), displays[index] != display { return false }
         switch scope {
-        case .all: return true
+        case .all, .display: return true
         case .app: return window.pid == frontmost
         case .desktop: return window.place == .onScreen
-        case .display:
-            guard let display else { return true }
-            return display.contains(CGPoint(x: window.frame.midX, y: window.frame.midY))
         }
     }
 

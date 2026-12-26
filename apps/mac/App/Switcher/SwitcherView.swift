@@ -25,7 +25,7 @@ struct SwitcherView: View {
             Label("Window Switcher", systemImage: "macwindow.on.rectangle")
         } description: {
             Text("Switch between windows instead of apps. Press \(shortcut) to open it.")
-            Text("⌘Tab keeps working as usual.")
+            Text("⌘Tab keeps working as usual, unless you choose it as the shortcut.")
         } actions: {
             Button("Turn On") { controller.isEnabled = true }.buttonStyle(.borderedProminent)
         }
@@ -35,19 +35,25 @@ struct SwitcherView: View {
         Form {
             Section {
                 Toggle("Window switcher", isOn: $controller.isEnabled)
+                LoginToggle(title: "Open DevTools Hub at login")
                 if !permissions.granted.contains(.accessibility) {
                     PermissionNotice(
                         permission: .accessibility, message: "Needs Accessibility to find and switch windows.",
                         permissions: permissions)
                 }
             }
-            Section("Shortcuts") {
+            Section {
                 ForEach(SwitcherScope.hotkeys) { ShortcutRow(action: $0, hotkeys: hotkeys) }
                 Picker("When you let go of the keys", selection: $controller.release) {
                     Text("Switch to the window").tag(SwitcherRelease.switchWindow)
                     Text("Keep the switcher open").tag(SwitcherRelease.stayOpen)
                     Text("Keep it open and search").tag(SwitcherRelease.search)
                 }
+            } header: {
+                Text("Shortcuts")
+            } footer: {
+                SettingsFooter("You can use ⌘Tab and ⌘` here in place of the macOS ones. "
+                    + "If another app such as AltTab already uses it, quit that app first.")
             }
             Section("Appearance") {
                 Picker("Style", selection: $controller.style) {
@@ -75,6 +81,10 @@ struct SwitcherView: View {
                     Text("Window title").tag(SwitcherOrder.title)
                 }
                 Toggle("Windows on other desktops", isOn: $controller.includesOtherDesktops)
+                Picker("Windows from", selection: $controller.includesOtherDisplays) {
+                    Text("All screens").tag(true)
+                    Text("The screen showing the switcher").tag(false)
+                }
                 Toggle("Minimized and hidden windows", isOn: $controller.includesMinimized)
                 Toggle("Apps without open windows", isOn: $controller.includesAppsWithoutWindows)
                 Toggle("Only the last used window of each app", isOn: $controller.onePerApp)

@@ -19,6 +19,7 @@ struct LinksView: View {
     var body: some View {
         Form {
             statusSection
+            BlockedProfilesSection(links: links)
             trySection
             rulesSection
             cleanupSection

@@ -12,7 +12,7 @@ concurrency: release
 
 jobs:
   release:
-    runs-on: macos-26
+    runs-on: macos-latest # The same as the Mac checks. Asking for macos-26 waited too long for a free machine.
     timeout-minutes: 45
     environment: release # Holds the signing certificate.
     defaults:

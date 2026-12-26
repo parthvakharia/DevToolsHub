@@ -23,13 +23,13 @@ A free, open-source menu bar app for macOS that brings everyday developer utilit
 - **Text:** change case (camelCase, snake_case, kebab-case and more), sort, reverse and dedupe lines or one-line lists such as `b, a, c`, and count characters, words, lines and bytes
 - **QR code:** made on your Mac, without the internet. A localhost URL is changed to your Mac's network address, so your phone can open your dev server
 - **Clipboard history:** off until you turn it on. Press ⌥⌘V in any app to search and paste text, links, images and files
-- **Window switcher:** off until you turn it on. Hold ⌥ and press Tab to switch between individual windows, including minimized ones and those on other desktops. Press ⌥` for the current app's windows only. While it's open, press S to search, or close, minimize, hide or quit without switching. Choose previews, icons or titles, and set exceptions for apps such as remote desktops
+- **Window switcher:** off until you turn it on. Hold ⌥ and press Tab to switch between individual windows, including minimized ones and those on other desktops. Press ⌥` for the current app's windows only. You can change the shortcuts, even to ⌘Tab and ⌘` in place of the macOS ones, and list only the windows on the screen you're using. While it's open, press S to search, or close, minimize, hide or quit without switching. Choose previews, icons or titles, and set exceptions for apps such as remote desktops
 - **Window management:** off until you turn it on. Move and resize windows with the keyboard: halves, quarters, thirds, maximize, center, resize, restore and moving between displays. Most default shortcuts are the same as [Rectangle](https://github.com/rxhanson/Rectangle)'s, such as ⌃⌥← for the left half
 - **Link Router:** make DevTools Hub your default browser, and each link you click opens in the browser and profile your rules choose. Match by domain, pattern, regex, the app you clicked in, keys held or JavaScript. It also removes tracking parameters and unwraps redirect links. Hold ⌥ while clicking to pick a browser
 - **Ports:** see which process is listening on each port, such as 3000, open it in your browser, or stop it in one click
 - **Command palette:** press ⌥⌘K anywhere and type. For example, `uuid` and Return copies a new UUID, `jwt` decodes the token you copied, and `awake` keeps your Mac awake. It also opens any tool
 - **Smart clipboard:** copy a JWT, JSON, a URL, a Unix timestamp, a color, a cron schedule or Base64, and the menu bar menu and the palette offer to open it in the right tool. It looks at the clipboard only when you open them, and never at passwords that apps mark as private
-- **Spaces:** name each desktop, such as "Work" or "Music", and see its name for a moment when you switch to it, in the center or any corner. Optionally show the current name in the menu bar. Names stay with each Space when you reorder them, drag them to another display or restart. Rename the Space you're on from the command palette. Needs no permissions
+- **Spaces:** name each desktop, such as "Work" or "Music", give it a color, and see its name for a moment when you switch to it, in the center or any corner. Optionally show the current name in the menu bar, and your names in place of "Desktop 1" in Mission Control. Names stay with each Space when you reorder them, drag them to another display or restart. Rename the Space you're on from the command palette. Needs no permissions, except Accessibility for names in Mission Control
 - **Keep Awake:** stop your Mac from sleeping for 15 minutes to 8 hours, until a time, while an app such as Xcode is open, or until you turn it off. Choose whether the display stays on, and stop when the battery runs low. It uses the same macOS setting as `caffeinate`, so it needs no permissions
 
 ## Screenshots
@@ -107,9 +107,10 @@ shasum -a 256 -c DevToolsHub-*.dmg.sha256
 
 | Permission | Why | Required? |
 |---|---|---|
-| Accessibility | Pastes from clipboard history for you, and finds, switches and moves windows | Only for the window switcher and window management. Without it, paste from history by pressing ⌘V yourself |
+| Accessibility | Pastes from clipboard history for you, finds, switches and moves windows, and finds the desktops in Mission Control | Only for the window switcher, window management and names in Mission Control. Without it, paste from history by pressing ⌘V yourself |
 | Paste from other apps | Records what you copy, if macOS asks | Only for clipboard history |
-| Screen Recording | Shows window previews in the switcher. They're kept in memory only, never saved | No. Without it, you see app icons |
+| Files & Folders, for each browser | Reads the names of your browser profiles. macOS 27 and later only | Only to find profiles for Link Router by itself. Without it, add them by hand |
+| Screen Recording | Shows window previews in the switcher. They're taken when you switch windows and while the switcher is open, and kept in memory only, never saved | No. Without it, you see app icons |
 
 ## Uninstall
 
@@ -130,7 +131,7 @@ This repository holds everything for DevTools Hub.
 | Folder | What it holds |
 |---|---|
 | [`apps/mac/`](apps/mac/README.md) | The Mac app. Its README explains how to build and release it |
-| [`apps/browser-extension/`](apps/browser-extension/README.md) | The browser extension, for Chrome, Edge and Firefox. Its README explains how to install, build and release it |
+| [`apps/browser-extension/`](apps/browser-extension/README.md) | The browser extension, for Chrome, Edge and Firefox. [Get it from the Chrome Web Store](https://chromewebstore.google.com/detail/devtools-hub/pdgamfekjldlmfngjnmjdlodohcjhmmj). Its README explains how to install, build and release it |
 | `apps/website/` | The project website, served by GitHub Pages. One HTML file with no build step |
 | `design/` | The app icon and the script that exports it |
 | `docs/screenshots/` | Pictures used in this README |

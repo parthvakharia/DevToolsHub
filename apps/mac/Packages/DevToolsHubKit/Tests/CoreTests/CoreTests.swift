@@ -18,6 +18,10 @@ final class FakeRegistrar: HotkeyRegistering {
     }
     func unregister(id: UInt32) { active[id] = nil }
     func systemShortcuts() -> Set<KeyCombo> { system }
+    var canReplaceAppSwitcher = true
+    var isRecording = false
+    func setRecording(_ isRecording: Bool) { self.isRecording = isRecording }
+    func releaseSystemKeys() {}
 }
 
 private let comboA = KeyCombo(keyCode: kVK_ANSI_A, modifiers: cmdKey | optionKey)
@@ -64,6 +68,55 @@ private let comboC = KeyCombo(keyCode: kVK_ANSI_C, modifiers: cmdKey | optionKey
         #expect(center.combos["first"] == comboA)
         #expect(registrar.active[1] == comboA)
         #expect(center.set(KeyCombo(keyCode: kVK_Tab, modifiers: optionKey), for: first) == nil)
+    }
+
+    @Test func onlySwitchersCanReplaceTheAppSwitcher() {
+        let commandTab = KeyCombo(keyCode: kVK_Tab, modifiers: cmdKey)
+        let switcher = HotkeyAction(id: "switcher", title: "Switcher", defaultCombo: nil, replacesAppSwitcher: true)
+        let center = HotkeyCenter(actions: [first, switcher], registrar: registrar, defaults: defaults) { _ in }
+        center.pause()
+        #expect(registrar.isRecording)
+        #expect(center.set(commandTab, for: first) == .usedBySystem)
+        #expect(center.set(commandTab, for: switcher) == nil)
+        center.resume()
+        #expect(!registrar.isRecording)
+        #expect(registrar.active[2] == commandTab)
+        let commandGrave = KeyCombo(keyCode: kVK_ANSI_Grave, modifiers: cmdKey)
+        registrar.system = [commandGrave]
+        #expect(center.set(commandGrave, for: first) == .usedBySystem)
+        #expect(center.set(commandGrave, for: switcher) == nil)
+        registrar.canReplaceAppSwitcher = false
+        #expect(center.set(commandTab, for: switcher) == .usedBySystem)
+    }
+
+    @Test func appSwitcherKeysAreGivenBack() {
+        var on: [Int32: Bool] = [1: true, 2: true]
+        let system = SystemAppSwitcher.System(isEnabled: { on[$0]! }, setEnabled: { on[$0] = $1 })
+        let keys = SystemAppSwitcher(system: system, defaults: defaults)
+        keys.take()
+        #expect(on == [1: false, 2: false])
+        keys.giveBack()
+        #expect(on == [1: true, 2: true])
+
+        // Another switcher quit and turned one back on while we still use it.
+        keys.take()
+        on[1] = true
+        keys.take()
+        #expect(on == [1: false, 2: false])
+        keys.giveBack()
+        #expect(on == [1: true, 2: true])
+
+        // Stopped without a chance to give them back: the next launch does it.
+        keys.take()
+        _ = SystemAppSwitcher(system: system, defaults: defaults)
+        #expect(on == [1: true, 2: true])
+
+        // Another switcher turned them off, so they aren't ours to turn on.
+        on = [1: false, 2: false]
+        let other = SystemAppSwitcher(system: system, defaults: defaults)
+        other.take()
+        other.giveBack()
+        #expect(on == [1: false, 2: false])
     }
 
     @Test func defaultsCanAlwaysBeRestored() {

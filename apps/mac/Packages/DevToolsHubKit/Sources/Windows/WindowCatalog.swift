@@ -16,6 +16,8 @@ public struct WindowEntry: Identifiable, Sendable {
     public let place: Place
     /// Measured from the top left of the main display.
     public let frame: CGRect
+    /// For taking a picture. Nil without a window.
+    public var pictureTarget: WindowPreviews.Target? { place == .noWindow ? nil : .init(id: id, size: frame.size) }
     /// Nil for our own windows, and for windows we can only reach by opening their app.
     let window: AXWindow?
 
@@ -49,7 +51,13 @@ public struct WindowEntry: Identifiable, Sendable {
             Task.detached(priority: .userInitiated) {
                 switch command {
                 case .close: window.close()
-                case .minimize: window.setMinimized(place != .minimized)
+                case .minimize:
+                    if window.isFullScreen {
+                        // macOS ignores minimizing until the window has left full screen.
+                        window.setFullScreen(false)
+                        try? await Task.sleep(for: .seconds(1))
+                    }
+                    window.setMinimized(place != .minimized)
                 default: window.setFullScreen(!window.isFullScreen)
                 }
             }
@@ -91,6 +99,11 @@ public final class WindowCatalog {
     /// Also list apps that are open without any windows.
     public var listsAppsWithoutWindows = false
 
+    /// Called with every window that exists, each time they're looked up.
+    public var onLook: (Set<CGWindowID>) -> Void = { _ in }
+    /// Called after a change of app or desktop, with the windows to switch to and the one in use.
+    public var onChange: ([WindowEntry], CGWindowID?) -> Void = { _, _ in }
+
     private let ownWindows: @MainActor () -> [OwnWindow]
     private var known: [CGWindowID: AXWindow] = [:]
     private var history: [CGWindowID] = []
@@ -108,10 +121,10 @@ public final class WindowCatalog {
         let names = [NSWorkspace.didActivateApplicationNotification, NSWorkspace.activeSpaceDidChangeNotification]
         observers = names.map { name in
             NSWorkspace.shared.notificationCenter.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
-                MainActor.assumeIsolated { self?.refreshSoon() }
+                MainActor.assumeIsolated { self?.lookSoon() }
             }
         }
-        refreshSoon()
+        lookSoon()
     }
 
     public func stop() {
@@ -128,7 +141,9 @@ public final class WindowCatalog {
         let scan = WindowScan.run(request())
         apply(scan)
         let ids = WindowOrder.sort(
-            onScreen: scan.ids(.onScreen), elsewhere: scan.ids(.otherDesktop),
+            // Always-on-top windows are in front whether or not they were used, so their place says nothing.
+            onScreen: scan.ids(.onScreen).filter { !scan.floating.contains($0) || $0 == scan.current },
+            elsewhere: scan.ids(.otherDesktop) + scan.ids(.onScreen).filter { scan.floating.contains($0) && $0 != scan.current },
             tucked: scan.ids(.minimized) + scan.ids(.hidden), history: history, current: scan.current)
             + scan.ids(.noWindow)
         let entries = Dictionary(scan.entries.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
@@ -149,7 +164,8 @@ public final class WindowCatalog {
             appsToAlwaysList: Set(regular))
     }
 
-    private func refreshSoon() {
+    /// Looks at the windows again in a moment.
+    public func lookSoon() {
         refresh?.cancel()
         refresh = Task { [weak self] in
             // Lets the desktop animation finish, and combines changes that come together.
@@ -158,6 +174,7 @@ public final class WindowCatalog {
             let scan = await Task.detached(priority: .utility) { WindowScan.run(request) }.value
             guard !Task.isCancelled else { return }
             self?.apply(scan)
+            self?.onChange(scan.entries, scan.current)
         }
     }
 
@@ -165,6 +182,7 @@ public final class WindowCatalog {
         known = scan.known
         history.removeAll { !scan.existing.contains($0) }
         if let current = scan.current { markUsed(current) }
+        onLook(scan.existing)
     }
 }
 
@@ -182,6 +200,8 @@ struct WindowScan: Sendable {
     private(set) var known: [CGWindowID: AXWindow] = [:]
     private(set) var existing: Set<CGWindowID> = []
     private(set) var current: CGWindowID?
+    /// Kept above other windows by their app.
+    private(set) var floating: Set<CGWindowID> = []
 
     /// In the order macOS gave them, so on-screen windows are front to back.
     func ids(_ place: WindowEntry.Place) -> [CGWindowID] { entries.filter { $0.place == place }.map(\.id) }
@@ -192,9 +212,14 @@ struct WindowScan: Sendable {
         let pid: pid_t
         let frame: CGRect
         let title: String // Empty without the Screen Recording permission.
+        /// 0 for normal windows, more for ones kept on top.
+        let layer: Int
+        /// Some apps keep windows around that can't be seen, such as Outlook's reminders.
+        let isTransparent: Bool
 
         init?(_ info: [String: Any]) {
-            guard info[kCGWindowLayer as String] as? Int == 0, // Normal windows, not menus or the Dock.
+            guard let layer = info[kCGWindowLayer as String] as? Int,
+                  (0..<Int(CGWindowLevelForKey(.dockWindow))).contains(layer), // Not menus, the Dock or the desktop.
                   let id = info[kCGWindowNumber as String] as? CGWindowID,
                   let pid = info[kCGWindowOwnerPID as String] as? pid_t,
                   let bounds = info[kCGWindowBounds as String] as? [String: CGFloat] else { return nil }
@@ -203,6 +228,8 @@ struct WindowScan: Sendable {
             frame = CGRect(
                 x: bounds["X"] ?? 0, y: bounds["Y"] ?? 0, width: bounds["Width"] ?? 0, height: bounds["Height"] ?? 0)
             title = info[kCGWindowName as String] as? String ?? ""
+            self.layer = layer
+            isTransparent = info[kCGWindowAlpha as String] as? Double == 0
         }
 
         static func all(_ option: CGWindowListOption) -> [Listed] {
@@ -257,7 +284,9 @@ struct WindowScan: Sendable {
         scan.existing.formUnion(scan.entries.map(\.id))
         let positions = Dictionary(zip(onScreen.map(\.id), onScreen.indices), uniquingKeysWith: min)
         scan.entries.sort { (positions[$0.id] ?? .max, $0.id) < (positions[$1.id] ?? .max, $1.id) }
-        scan.current = scan.entries.first { $0.place == .onScreen && $0.pid == request.frontmost }?.id
+        scan.floating = Set(all.filter { $0.layer > 0 }.map(\.id))
+        let inFront = scan.entries.filter { $0.place == .onScreen && $0.pid == request.frontmost }
+        scan.current = (inFront.first { !scan.floating.contains($0.id) } ?? inFront.first)?.id
         return scan
     }
 
@@ -270,18 +299,22 @@ struct WindowScan: Sendable {
             return result
         }
         let appName = app.localizedName ?? "App"
-        let frames = Dictionary(listed.map { ($0.id, $0.frame) }, uniquingKeysWith: { first, _ in first })
+        let listedByID = Dictionary(listed.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         func add(_ id: CGWindowID, title: String, place: WindowEntry.Place, window: AXWindow?) {
             result.entries.append(WindowEntry(
-                id: id, pid: pid, appName: appName, bundleID: app.bundleIdentifier, title: title, place: place,
-                frame: frames[id] ?? .zero, window: window))
+                id: id, pid: pid, appName: appName, bundleID: app.bundleIdentifier,
+                // Chrome's web apps give Accessibility no title, but macOS can know it.
+                title: title.isEmpty ? listedByID[id]?.title ?? "" : title, place: place,
+                frame: listedByID[id]?.frame ?? .zero, window: window))
         }
 
         let windows = AXWindow.windows(of: pid)
         var inspected: Set<CGWindowID> = []
         for window in windows ?? [] {
             guard let id = window.id, inspected.insert(id).inserted, let details = window.details() else { continue }
-            guard isSwitchable(details) else { continue }
+            let item = listedByID[id]
+            guard isSwitchable(details, layer: item?.layer ?? 0, size: item?.frame.size ?? .zero) else { continue }
+            if item?.isTransparent == true, !details.isMinimized, !app.isHidden { continue }
             result.known[id] = window
             if app.isHidden {
                 add(id, title: details.title, place: .hidden, window: window)
@@ -294,7 +327,7 @@ struct WindowScan: Sendable {
             }
         }
 
-        for item in listed where !inspected.contains(item.id) {
+        for item in listed where !inspected.contains(item.id) && item.layer == 0 && !item.isTransparent {
             if visible.contains(item.id) {
                 // The app isn't answering. Still list its windows, so you can get to it.
                 if windows == nil, item.isLargeEnough {
@@ -321,12 +354,19 @@ struct WindowScan: Sendable {
     }
 
     /// Leaves out palettes, pop-ups and other windows that aren't worth switching to.
-    private static func isSwitchable(_ details: AXWindow.Details) -> Bool {
-        switch details.subrole {
-        case kAXStandardWindowSubrole, kAXDialogSubrole: true
-        case kAXUnknownSubrole: !details.title.isEmpty // Some apps that draw their own windows.
-        default: false
+    static func isSwitchable(_ details: AXWindow.Details, layer: Int, size: CGSize) -> Bool {
+        if [kAXFloatingWindowSubrole, kAXSystemDialogSubrole, kAXSystemFloatingWindowSubrole].contains(details.subrole) {
+            return false
         }
+        // Above other windows, apps put panels and overlays as well as real windows, and call them all the same.
+        // Only a real one can be the app's main window.
+        if layer != 0, !details.isMain, !details.isFullScreen { return false }
+        if details.role == kAXWindowRole, details.isMain { return true }
+        if details.subrole == kAXStandardWindowSubrole { return true }
+        guard !details.title.isEmpty else { return false }
+        if details.subrole == kAXDialogSubrole { return true }
+        // Some apps draw their own windows and don't say what kind they are.
+        return details.role == kAXWindowRole && size.width >= 100 && size.height >= 50
     }
 }
 

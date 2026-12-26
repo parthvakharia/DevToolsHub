@@ -11,16 +11,26 @@ struct AppIcon: View {
     var body: some View {
         Group {
             if let icon = bundleID.flatMap(links.appInfo)?.icon {
-                Image(nsImage: icon).resizable()
+                Image(nsImage: icon.sized(size))
             } else if bundleID != nil {
-                Image(systemName: "questionmark.app.dashed").resizable().foregroundStyle(.secondary)
+                Image(systemName: "questionmark.app.dashed").foregroundStyle(.secondary)
             } else {
-                Image(systemName: "rectangle.stack").resizable().foregroundStyle(.secondary)
+                Image(systemName: "rectangle.stack").foregroundStyle(.secondary)
             }
         }
-        .scaledToFit()
+        .font(.system(size: size * 0.8))
         .frame(width: size, height: size)
         .accessibilityHidden(true)
+    }
+}
+
+extension NSImage {
+    /// A copy at this size. Menus and their buttons draw an image at its own size and can ignore
+    /// `resizable()` and `frame()`, which stretches a full-size icon.
+    func sized(_ side: CGFloat) -> NSImage {
+        guard let copy = copy() as? NSImage else { return self }
+        copy.size = NSSize(width: side, height: side)
+        return copy
     }
 }
 
@@ -59,7 +69,7 @@ struct ActionMenu: View {
     var body: some View {
         Menu {
             ForEach(links.browsers) { browser in
-                if browser.profiles.count > 1 {
+                if browser.offersProfiles {
                     Menu {
                         ForEach(browser.profiles) { profile in
                             Button(profile.name) { pick(browser.bundleID, profile) }
@@ -88,9 +98,7 @@ struct ActionMenu: View {
     }
 
     private func menuIcon(_ url: URL) -> NSImage {
-        let image = NSWorkspace.shared.icon(forFile: url.path)
-        image.size = NSSize(width: 16, height: 16)
-        return image
+        NSWorkspace.shared.icon(forFile: url.path).sized(16)
     }
 
     /// Keeps the background and private choices when switching browsers.

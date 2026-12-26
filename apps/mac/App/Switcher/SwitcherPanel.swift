@@ -119,7 +119,7 @@ final class SwitcherPanelController: NSObject, NSWindowDelegate {
 
     private func open(_ newScope: SwitcherScope, _ newCombo: KeyCombo) {
         guard PermissionCenter.systemStatus(.accessibility) else { return onMissingPermission() }
-        screen = NSScreen.screens.first { $0.frame.contains(NSEvent.mouseLocation) } ?? NSScreen.main
+        screen = NSScreen.withPointer
         let list = controller.loadWindows(newScope, on: screen)
         guard !list.windows.isEmpty else { return NSSound.beep() }
 
@@ -355,7 +355,8 @@ final class SwitcherPanelController: NSObject, NSWindowDelegate {
     private func updatePreviews() {
         guard let state, style == .previews else { return }
         controller.previews.update(
-            state.windows.map(\.id), maxPixels: state.layout.tile.width * (screen?.backingScaleFactor ?? 2))
+            state.windows.compactMap(\.pictureTarget), selected: state.selection.index,
+            maxPixels: state.layout.tile.width * (screen?.backingScaleFactor ?? 2))
     }
 
     private func layout(for count: Int) -> SwitcherLayout {

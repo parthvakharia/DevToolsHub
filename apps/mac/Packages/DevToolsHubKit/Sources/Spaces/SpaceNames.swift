@@ -7,11 +7,13 @@ import Observation
 public final class SpaceNames {
     enum Key {
         static let names = "spaces.names"
+        static let colors = "spaces.colors"
         static let showsOverlay = "spaces.showsOverlay"
         static let position = "spaces.position"
         static let duration = "spaces.duration"
         static let size = "spaces.size"
         static let showsInMenuBar = "spaces.showsInMenuBar"
+        static let showsInMissionControl = "spaces.showsInMissionControl"
     }
 
     public static let durationRange: ClosedRange<Double> = 0.5...5
@@ -24,6 +26,8 @@ public final class SpaceNames {
     public private(set) var appNames: [String: String] = [:]
     /// Keyed by Space UUID.
     public private(set) var names: [String: String]
+    /// Keyed by Space UUID. Those without one use the system's text color.
+    public private(set) var colors: [String: SpaceColor]
 
     public var showsOverlay: Bool { didSet { defaults.set(showsOverlay, forKey: Key.showsOverlay) } }
     public var position: OverlayPosition { didSet { defaults.set(position.rawValue, forKey: Key.position) } }
@@ -43,6 +47,16 @@ public final class SpaceNames {
         }
     }
 
+    /// Off until you choose it, since it needs the Accessibility permission.
+    public var showsInMissionControl: Bool {
+        didSet {
+            defaults.set(showsInMissionControl, forKey: Key.showsInMissionControl)
+            onMissionControlChange()
+        }
+    }
+
+    /// Called when names in Mission Control are turned on or off.
+    @ObservationIgnored public var onMissionControlChange: () -> Void = {}
     /// Called with the Space you arrived on and its display.
     @ObservationIgnored public var onArrive: (SpaceInfo) -> Void = { _ in }
     /// Called when the current Space or its name changes, such as to update the menu bar.
@@ -54,12 +68,14 @@ public final class SpaceNames {
         self.reader = reader
         self.defaults = defaults
         names = (defaults.dictionary(forKey: Key.names) as? [String: String]) ?? [:]
+        colors = (defaults.dictionary(forKey: Key.colors) as? [String: String] ?? [:]).compactMapValues(SpaceColor.init(rawValue:))
         showsOverlay = defaults.object(forKey: Key.showsOverlay) as? Bool ?? true
         position = OverlayPosition(rawValue: defaults.string(forKey: Key.position) ?? "") ?? .center
         let savedDuration = defaults.double(forKey: Key.duration)
         duration = savedDuration == 0 ? 1.5 : min(max(savedDuration, Self.durationRange.lowerBound), Self.durationRange.upperBound)
         size = OverlaySize(rawValue: defaults.string(forKey: Key.size) ?? "") ?? .medium
         showsInMenuBar = defaults.bool(forKey: Key.showsInMenuBar)
+        showsInMissionControl = defaults.bool(forKey: Key.showsInMissionControl)
         refresh(announces: false)
     }
 
@@ -95,6 +111,16 @@ public final class SpaceNames {
         defaults.set(names, forKey: Key.names)
         onChange()
     }
+
+    /// The color you gave it. Nil for the default.
+    public func color(for space: SpaceInfo) -> SpaceColor? { colors[space.uuid] }
+
+    public func setColor(_ color: SpaceColor?, for space: SpaceInfo) {
+        colors[space.uuid] = color
+        saveColors()
+    }
+
+    private func saveColors() { defaults.set(colors.mapValues(\.rawValue), forKey: Key.colors) }
 
     /// Reads the Spaces again. With `announces`, as after macOS says you switched, it calls `onArrive`
     /// when the Space you're on isn't the one last announced, and returns it.
@@ -133,11 +159,13 @@ public final class SpaceNames {
         onChange()
     }
 
-    /// Spaces that no longer exist keep their names in storage, in case macOS brings them back,
-    /// such as when a display is plugged in again. This removes names of Spaces not seen now.
+    /// Spaces that no longer exist keep their names and colors in storage, in case macOS brings them back,
+    /// such as when a display is plugged in again. This removes those of Spaces not seen now.
     public func forgetMissing() {
         let present = Set(displays.flatMap(\.spaces).map(\.uuid))
         names = names.filter { present.contains($0.key) }
         defaults.set(names, forKey: Key.names)
+        colors = colors.filter { present.contains($0.key) }
+        saveColors()
     }
 }

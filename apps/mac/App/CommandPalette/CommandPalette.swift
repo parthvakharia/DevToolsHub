@@ -86,7 +86,7 @@ final class CommandPaletteController: NSObject, NSWindowDelegate {
         content.safeAreaRegions = []
         panel.contentView = content
         panel.setContentSize(size)
-        let screen = NSScreen.screens.first { $0.frame.contains(NSEvent.mouseLocation) } ?? NSScreen.main
+        let screen = NSScreen.withPointer
         if let area = screen?.visibleFrame {
             panel.setFrameOrigin(NSPoint(x: area.midX - size.width / 2, y: area.midY - size.height / 2 + area.height * 0.12))
         }

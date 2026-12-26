@@ -27,21 +27,21 @@ Files of around 100 MB work. For documents that large, open the file instead of 
 
 ## Install
 
-Download the file for your browser from the newest browser extension release on the [releases page](https://github.com/brijeshbhakta30/DevToolsHub/releases).
-
 ### Chrome and Edge
 
-Needs version 125 or later. Both use the `DevToolsHub-Chrome` zip.
+Needs version 125 or later. Add it from the [Chrome Web Store](https://chromewebstore.google.com/detail/devtools-hub/pdgamfekjldlmfngjnmjdlodohcjhmmj), which also keeps it up to date. In Edge, allow extensions from other stores when it asks.
 
-1. Unzip it. Keep the folder somewhere permanent, because the browser runs the extension from it.
+To install a release by hand instead:
+
+1. Download the `DevToolsHub-Chrome` zip from the newest browser extension release on the [releases page](https://github.com/brijeshbhakta30/DevToolsHub/releases), and unzip it. Keep the folder somewhere permanent, because the browser runs the extension from it.
 2. Open `chrome://extensions` in Chrome or `edge://extensions` in Edge, and turn on **Developer mode**.
 3. Click **Load unpacked** and choose the unzipped folder.
 
-To update, replace the files in that folder with the new ones and click the reload button on the extension's card.
+To update a copy installed by hand, replace the files in that folder with the new ones and click the reload button on the extension's card.
 
 ### Firefox
 
-Needs version 140 or later, and the `DevToolsHub-Firefox` file, which ends in `.xpi`.
+Needs version 140 or later, and the `DevToolsHub-Firefox` file from the same [releases page](https://github.com/brijeshbhakta30/DevToolsHub/releases), which ends in `.xpi`.
 
 1. Open `about:addons`, click the gear and choose **Install Add-on From File…**.
 2. Choose the file and click **Add**.

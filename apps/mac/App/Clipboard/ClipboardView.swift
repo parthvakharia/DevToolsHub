@@ -97,6 +97,7 @@ struct ClipboardView: View {
         Form {
             Section {
                 Toggle("Record what I copy", isOn: $controller.isEnabled)
+                LoginToggle(title: "Open DevTools Hub at login")
                 Picker("Keep up to", selection: $controller.limits.maxItems) {
                     ForEach([50, 200, 500, 1000], id: \.self) { Text("\($0) items") }
                 }

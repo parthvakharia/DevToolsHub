@@ -28,9 +28,14 @@ public struct KeyCombo: Codable, Hashable, Sendable {
             || Self.functionKeys[Int(keyCode)] != nil
     }
 
-    /// ⌘Tab always goes to macOS, which doesn't include it in its list of shortcuts.
+    /// ⌘Tab or ⇧⌘Tab. macOS keeps these for its own app switcher, but doesn't include them in its list of shortcuts.
     var isAppSwitcher: Bool {
         keyCode == UInt32(kVK_Tab) && modifiers & ~UInt32(shiftKey) == UInt32(cmdKey)
+    }
+
+    /// ⌘` or ⇧⌘`. macOS lists it as its own, but leaves it to the app in front, so a global shortcut comes first.
+    var isWindowCycler: Bool {
+        keyCode == UInt32(kVK_ANSI_Grave) && modifiers & ~UInt32(shiftKey) == UInt32(cmdKey)
     }
 
     /// For example "⌃⌥⌘D".

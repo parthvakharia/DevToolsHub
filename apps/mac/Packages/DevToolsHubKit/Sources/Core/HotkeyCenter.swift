@@ -6,11 +6,14 @@ public struct HotkeyAction: Identifiable, Hashable, Sendable {
     public let id: String
     public let title: String
     public let defaultCombo: KeyCombo?
+    /// Whether it may use ⌘Tab and ⌘` in place of macOS's app switcher.
+    public let replacesAppSwitcher: Bool
 
-    public init(id: String, title: String, defaultCombo: KeyCombo?) {
+    public init(id: String, title: String, defaultCombo: KeyCombo?, replacesAppSwitcher: Bool = false) {
         self.id = id
         self.title = title
         self.defaultCombo = defaultCombo
+        self.replacesAppSwitcher = replacesAppSwitcher
     }
 }
 
@@ -111,6 +114,7 @@ public final class HotkeyCenter {
     /// Turns shortcuts off while the user records a new one, so pressing the old one doesn't fire it.
     public func pause() {
         isPaused = true
+        registrar.setRecording(true)
         for action in actions {
             if let id = registrationID(action) { registrar.unregister(id: id) }
         }
@@ -120,7 +124,11 @@ public final class HotkeyCenter {
         guard isPaused else { return }
         isPaused = false
         registerAll()
+        registrar.setRecording(false) // Last, so ⌘Tab isn't handed back and taken again if it was chosen.
     }
+
+    /// Call before the app quits.
+    public func releaseSystemKeys() { registrar.releaseSystemKeys() }
 
     /// Takes over keys for a moment, ahead of the app in front, such as while a pop-up is open.
     /// Always follow with `releaseCaptured`, or other apps can't use those keys.
@@ -145,7 +153,11 @@ public final class HotkeyCenter {
         // Defaults are always allowed. macOS reports its 🌐 shortcuts with arrow keys as if they didn't
         // need 🌐, so some defaults look taken when they aren't.
         if combo == action.defaultCombo { return nil }
-        return combo.isAppSwitcher || registrar.systemShortcuts().contains(combo) ? .usedBySystem : nil
+        if combo.isAppSwitcher {
+            return action.replacesAppSwitcher && registrar.canReplaceAppSwitcher ? nil : .usedBySystem
+        }
+        if combo.isWindowCycler, action.replacesAppSwitcher { return nil }
+        return registrar.systemShortcuts().contains(combo) ? .usedBySystem : nil
     }
 
     private func registerAll() {
